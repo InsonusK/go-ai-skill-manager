@@ -165,6 +165,23 @@ func (c *SkillCatalog) TryGetOrFetchByPathUp(ctx context.Context, key model.Sour
 	return c.GetOrFetchByPathUp(ctx, key, p)
 }
 
+// NoteRelation implements entity.RelationNoter: when the skill a link led
+// to has no selection reason yet, it is recorded as relation-selected by
+// from -- the chain is from's own chain (empty for a filter-selected
+// skill) plus from. A skill that already has a reason (a filter-selected
+// one, or one a link led to earlier) keeps it.
+func (c *SkillCatalog) NoteRelation(from, to *entity.Skill) {
+	if to.SelectedBy != nil {
+		return
+	}
+	chain := []model.RelationStep{}
+	if from.SelectedBy != nil {
+		chain = append(chain, from.SelectedBy.Chain...)
+	}
+	chain = append(chain, model.RelationStep{Skill: from.Name, Path: from.DirOrMarkerPath()})
+	to.SelectedBy = &model.SelectionReason{Kind: model.SelectionReasonRelation, Chain: chain}
+}
+
 // cachedRepoPath cleans p against key's already-acquired Repository
 // without acquiring it; a Repository not acquired yet holds no loaded
 // skill, so it fails with entity.ErrSkillNotCached.

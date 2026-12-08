@@ -33,6 +33,24 @@ Feature: ManagedMarkerTransformer marks every skill folder as written by this to
     "guide/.ai-skills-managed":"{\n  \"source\": {\n    \"type\": \"local\",\n    \"path\": \"repo\"\n  },\n  \"commit\": \"c0ffee\",\n  \"skill_path\": \"a/guide\",\n  \"transformers\": [\n    \"flat\"\n  ],\n  \"version\": \"go-3\"\n}\n"}
    """
 
+ Scenario: The marker carries why the skill is in the selection, when it is known
+  Given a repository "repo" holding
+   """
+   {"a/guide/SKILL.md":"---\nname: guide\n---\n","h.skill/h.skill.md":"---\nname: h\n---\n"}
+   """
+  And skills at "." of "repo" are loaded
+  And the skill "guide" was selected by the filter "a"
+  And the skill "h" was linked from "guide"
+  When I make the target catalog
+  And I run the transformers "flat,managed-marker"
+  Then the target holds
+   """
+   {"guide/SKILL.md":"---\nname: guide\n---\n",
+    "guide/.ai-skills-managed":"{\n  \"source\": {\n    \"type\": \"local\",\n    \"path\": \"repo\"\n  },\n  \"skill_path\": \"a/guide\",\n  \"reason\": {\n    \"kind\": \"filter\",\n    \"subpath\": \"a\"\n  },\n  \"transformers\": [\n    \"flat\"\n  ],\n  \"version\": \"go-3\"\n}\n",
+    "h/SKILL.md":"---\nname: h\n---\n",
+    "h/.ai-skills-managed":"{\n  \"source\": {\n    \"type\": \"local\",\n    \"path\": \"repo\"\n  },\n  \"skill_path\": \"h.skill\",\n  \"reason\": {\n    \"kind\": \"relation\",\n    \"chain\": [\n      {\n        \"skill\": \"guide\",\n        \"path\": \"a/guide\"\n      }\n    ]\n  },\n  \"transformers\": [\n    \"flat\"\n  ],\n  \"version\": \"go-3\"\n}\n"}
+   """
+
  Scenario: A marker the source skill already has is replaced, not doubled
   Given a repository "repo" holding
    """

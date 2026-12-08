@@ -34,6 +34,16 @@ func (p repositories) Acquire(ctx context.Context, key model.SourceKey, options 
 	return &entity.Repository{Key: key, RootPath: "/" + key.Path, Commit: p.commits[key.Path], FS: tree}, nil
 }
 
+// skillByName finds a loaded skill by name.
+func skillByName(catalog *sourcing.SkillCatalog, name string) (*entity.Skill, error) {
+	for _, s := range catalog.Skills() {
+		if s.Name == name {
+			return s, nil
+		}
+	}
+	return nil, fmt.Errorf("no skill %q loaded", name)
+}
+
 func initialize(sc *godog.ScenarioContext) {
 	var trees map[string]fstest.MapFS
 	var commits map[string]string
@@ -81,6 +91,26 @@ func initialize(sc *godog.ScenarioContext) {
 				return err
 			}
 		}
+		return nil
+	})
+	sc.Step(`^the skill "([^"]*)" was selected by the filter "([^"]*)"$`, func(ctx context.Context, name, subpath string) error {
+		skill, err := skillByName(catalog, name)
+		if err != nil {
+			return err
+		}
+		skill.SelectedBy = &model.SelectionReason{Kind: model.SelectionReasonFilter, Subpath: subpath}
+		return nil
+	})
+	sc.Step(`^the skill "([^"]*)" was linked from "([^"]*)"$`, func(ctx context.Context, name, from string) error {
+		skill, err := skillByName(catalog, name)
+		if err != nil {
+			return err
+		}
+		referrer, err := skillByName(catalog, from)
+		if err != nil {
+			return err
+		}
+		catalog.NoteRelation(referrer, skill)
 		return nil
 	})
 	sc.Step(`^I make the target catalog$`, func(ctx context.Context) error {

@@ -22,6 +22,9 @@ type SkillSelector struct {
 // with spec's SourceKey -- catalog itself acquires the Repository (via its
 // Manager, lazily/cached), normalizes the path, and finds, validates and
 // remembers every skill at or below it. Select returns them, each once.
+// Every found skill is told the filter that selected it
+// (Skill.SelectedBy); a skill found again under another subpath keeps the
+// first filter.
 //
 // spec.Tags are not applied yet: selecting by tags is postponed (see
 // AGENTS.md), every skill under the subpaths is selected.
@@ -75,6 +78,9 @@ func (d SkillSelector) Select(ctx context.Context, spec model.SourceSpec) ([]*en
 			}
 		}
 		for _, s := range found {
+			if s.SelectedBy == nil {
+				s.SelectedBy = &model.SelectionReason{Kind: model.SelectionReasonFilter, Subpath: p}
+			}
 			if !seen[s.Key()] {
 				selected = append(selected, s)
 				seen[s.Key()] = true

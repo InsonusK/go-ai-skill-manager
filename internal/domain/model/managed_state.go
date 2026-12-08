@@ -13,6 +13,9 @@ type ManagedState struct {
 	// SkillPath is where the skill lies in its source: its folder, or its
 	// marker file for a flat skill (entity.Skill.DirOrMarkerPath).
 	SkillPath string `json:"skill_path"`
+	// Reason is why the skill is in the selection (see SelectionReason);
+	// empty only for skills loaded outside a selection.
+	Reason *SelectionReason `json:"reason,omitempty"`
 	// Transformers are the transformers applied before the marker, in order.
 	Transformers []string `json:"transformers"`
 	Version      string   `json:"version"`

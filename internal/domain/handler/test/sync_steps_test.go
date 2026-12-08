@@ -169,4 +169,14 @@ func registerSyncSteps(sc *godog.ScenarioContext, trees *map[string]fstest.MapFS
 		}
 		return testsupport.Equal(strings.Join(state.Transformers, ","), want)
 	})
+	// the marker of a skill in a target has this selection reason.
+	sc.Step(`^the marker of "([^"]*)" in "([^"]*)" has the reason$`, func(ctx context.Context, skill, path string, d *godog.DocString) error {
+		var state struct {
+			Reason *model.SelectionReason `json:"reason"`
+		}
+		if err := json.Unmarshal([]byte(folders.written[path][skill+"/"+model.Marker]), &state); err != nil {
+			return err
+		}
+		return testsupport.JSON(state.Reason, d)
+	})
 }
