@@ -222,10 +222,11 @@ aism feedback send <id>
 
 1. [Справочник CLI и конфигурации](docs/api/reference.md).
 2. [Отзыв о скиле: черновик, проверка, отправка, доступ к GitHub](docs/feedback.md).
-3. [Индекс возможностей, модулей и тестов](docs/features/sync.md).
-4. [Запуск тестов, coverage и mutation testing](docs/testing.md).
-5. [Инструкция для AI-агентов](docs/skills/go/ai-skill-manager.skill/ai-skill-manager.skill.md).
-6. [Состояние переделки и принятые решения](AGENTS.md).
+3. [Команды CLI для разработчика: вход/выход и sequence-диаграммы](docs/commands/README.md).
+4. [Индекс возможностей, модулей и тестов](docs/features/sync.md).
+5. [Запуск тестов, coverage и mutation testing](docs/testing.md).
+6. [Инструкция для AI-агентов](docs/skills/go/ai-skill-manager.skill/ai-skill-manager.skill.md).
+7. [Состояние переделки и принятые решения](AGENTS.md).
 
 Точка сборки зависимостей — [main.go](cmd/ai-skill-manager/main.go).
 Входной адаптер — [internal/command](internal/command/sync.go).

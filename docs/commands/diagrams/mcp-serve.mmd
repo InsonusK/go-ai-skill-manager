@@ -1,0 +1,36 @@
+sequenceDiagram
+    autonumber
+    participant Client as MCP-клиент (Claude Code)
+    participant Cmd as MCP serve (command/mcp.go)
+    participant Srv as mcpserver.Server
+    participant App as common.App
+    participant Svc as handler.FeedbackService
+
+    Client->>Cmd: aism mcp (stdio)
+    activate Cmd
+    Note over Cmd: CLAUDE_PROJECT_DIR, если задан, заменяет cwd
+    Cmd->>Srv: NewServer(open, version).Run(ctx, stdio)
+    activate Srv
+    loop каждый вызов инструмента
+        Client->>Srv: feedback_draft или feedback_submit
+        Srv->>App: open(): Request + configvalidator.Validate
+        activate App
+        Note over App: конфиг перечитывается на каждый вызов
+        App-->>Srv: FeedbackService, targets, draftsDir
+        deactivate App
+        alt feedback_draft
+            Srv->>Svc: Draft(ctx, targets, input)
+            Svc-->>Srv: FeedbackPreview
+            Srv-->>Client: id черновика и файл для проверки
+        else feedback_submit
+            Srv-->>Client: InputRequests: форма (галочка send) + hash в RequestState
+            Client->>Srv: accept и send=true
+            Note over Srv: подтверждение клиентом, multi round-trip (SEP-2322);<br/>клиент без формы -> "Not sent" и подсказка про CLI
+            Srv->>Svc: Send(id, hash)
+            Svc-->>Srv: IssueURL или ошибка
+            Srv-->>Client: результат
+        end
+    end
+    Client->>Srv: отключение
+    deactivate Srv
+    deactivate Cmd

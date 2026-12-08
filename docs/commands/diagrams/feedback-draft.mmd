@@ -1,0 +1,26 @@
+sequenceDiagram
+    autonumber
+    actor Agent as Агент или пользователь
+    participant Cmd as Feedback draft (command/feedback.go)
+    participant App as common.App
+    participant Svc as handler.FeedbackService
+
+    Agent->>Cmd: feedback draft --skill S --kind K --title T (--body T|--body-file F)
+    activate Cmd
+    Cmd->>App: LoadRequest(Source, {}, cwd)
+    activate App
+    Note over App: подробно: services/load-request.md
+    App-->>Cmd: (Request, warnings, ok)
+    deactivate App
+    Cmd->>App: FeedbackService(req): (service, draftsDir)
+    opt --body-file FILE или -
+        Cmd->>App: ReadFile(FILE) / чтение stdin
+        App-->>Cmd: body
+    end
+    Cmd->>Svc: Draft(ctx, req.Targets, FeedbackInput)
+    activate Svc
+    Note over Svc: подробно: services/feedback-service.md
+    Svc-->>Cmd: FeedbackPreview (черновик + issue + hash)
+    deactivate Svc
+    Cmd-->>Agent: файл черновика, текст issue, команда send
+    deactivate Cmd

@@ -1,0 +1,34 @@
+sequenceDiagram
+    autonumber
+    actor User
+    participant Cmd as MCP install/uninstall (command/mcp_install.go)
+    participant App as common.App
+    participant File as .mcp.json
+
+    User->>Cmd: aism mcp install [-c FILE] [--name N] [--replace]
+    activate Cmd
+    Cmd->>App: Request(Source, {}, cwd)
+    activate App
+    App-->>Cmd: req (Base = папка конфига = корень проекта)
+    deactivate App
+    Cmd->>App: Self()
+    App-->>Cmd: имя из PATH, иначе абсолютный путь
+    Cmd->>File: чтение (нет файла = пусто)
+    activate File
+    File-->>Cmd: root + mcpServers
+    deactivate File
+    alt невалидный JSON
+        Cmd-->>User: ошибка (1), файл не тронут
+    else та же запись уже есть
+        Cmd-->>User: "already in .mcp.json" (0), ничего не делает
+    else другая запись под тем же именем и нет --replace
+        Cmd-->>User: отказ (1) с обеими записями
+    else
+        Cmd->>File: запись: mcpServers[name] = {command, args}
+        activate File
+        Note over File: прочие ключи сохраняются;<br/>-c не ai-skills.yaml попадает в args
+        File-->>Cmd: ok
+        deactivate File
+        Cmd-->>User: "Added MCP server" (0) + напоминание закоммитить
+    end
+    deactivate Cmd
