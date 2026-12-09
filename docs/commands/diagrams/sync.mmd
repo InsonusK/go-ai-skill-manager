@@ -1,0 +1,43 @@
+sequenceDiagram
+    autonumber
+    actor User
+    participant Main as cmd/ai-skill-manager
+    participant Parse as command.Parse
+    participant Cmd as Sync (command/sync.go)
+    participant App as common.App
+    participant Svc as handler.SyncService
+
+    User->>Main: aism sync [опции]
+    activate Main
+    Main->>Parse: Parse(os.Args)
+    activate Parse
+    Parse->>Cmd: Parse(args, global)
+    Cmd-->>Parse: error или nil
+    Parse-->>Main: Invocation
+    deactivate Parse
+    Note over Main: ошибка разбора -> exit 2
+    Main->>Cmd: Run(ctx, app, cwd)
+    activate Cmd
+    Cmd->>App: LoadRequest(Source, Override, cwd)
+    activate App
+    Note over App: подробно: services/load-request.md
+    App-->>Cmd: (Request, warnings, ok)
+    deactivate App
+    alt конфиг невалиден
+        Cmd-->>Main: 1
+    end
+    Cmd->>Svc: Run(ctx, req)
+    activate Svc
+    Note over Svc: подробно: services/sync-service.md
+    Svc-->>Cmd: SyncResult или error
+    deactivate Svc
+    alt проблемы (E...) или сбой
+        Cmd->>App: PrintWarnings и дерево проблем (stderr)
+        Cmd-->>Main: 1
+    else успех
+        Cmd->>App: PrintWarnings (stderr), PrintResult (stdout)
+        Cmd-->>Main: 0
+    end
+    deactivate Cmd
+    Main-->>User: exit code
+    deactivate Main

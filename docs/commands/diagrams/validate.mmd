@@ -1,0 +1,36 @@
+sequenceDiagram
+    autonumber
+    actor User
+    participant Main as cmd/ai-skill-manager
+    participant Cmd as Validate (command/validate.go)
+    participant App as common.App
+    participant H as handler.FetchAndValidateSkills
+
+    User->>Main: aism validate [опции]
+    activate Main
+    Main->>Cmd: Run(ctx, app, cwd)
+    activate Cmd
+    Cmd->>App: LoadRequest(Source, Override, cwd)
+    activate App
+    Note over App: подробно: services/load-request.md
+    App-->>Cmd: (Request, warnings, ok)
+    deactivate App
+    alt конфиг невалиден
+        Cmd-->>Main: 1
+    end
+    Cmd->>H: (ctx, sources, req)
+    activate H
+    Note over H: подробно: services/fetch-and-validate.md
+    H-->>Cmd: (SkillCatalog, problems)
+    deactivate H
+    Cmd->>App: PrintWarnings (stderr)
+    alt есть ошибки (E...)
+        Cmd-->>Main: 1
+    else только предупреждения (W...)
+        Cmd-->>Main: 0: «Checked N skill(s): no errors, M warning(s)»
+    else чисто
+        Cmd-->>Main: 0: «Checked N skill(s): no problems»
+    end
+    deactivate Cmd
+    Main-->>User: exit code
+    deactivate Main

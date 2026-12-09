@@ -30,6 +30,15 @@ type SkillResolver interface {
 	TryGetOrFetchByPathUp(ctx context.Context, key model.SourceKey, p string) (*Skill, error)
 }
 
+// RelationNoter is an optional SkillResolver capability: after Link.Skill
+// resolved a link into a skill, NoteRelation is told which skill the link
+// is written in and which skill it led to, so the resolver can record why
+// the latter is in the selection (Skill.SelectedBy).
+// sourcing.SkillCatalog implements it.
+type RelationNoter interface {
+	NoteRelation(from, to *Skill)
+}
+
 // webPrefixes mark a written link path as a web resource rather than a path
 // inside the repository.
 var webPrefixes = []string{"http://", "https://", "mailto:", "ftp://", "file://"}
@@ -130,7 +139,8 @@ func (l *Link) Path(ctx context.Context, kind model.PathKind, resolver SkillReso
 // Skill returns the skill whose folder holds the file the link points to,
 // via resolver.TryGetOrFetchByPathUp -- so it is loaded only when resolver
 // adds relations, otherwise it must already be loaded (ErrSkillNotCached).
-// Fails for a web link.
+// A resolver that is also a RelationNoter is told about the relation the
+// resolved link makes. Fails for a web link.
 func (l *Link) Skill(ctx context.Context, resolver SkillResolver) (*Skill, error) {
 	target, err := l.resolveTarget()
 	if err != nil {
@@ -140,7 +150,14 @@ func (l *Link) Skill(ctx context.Context, resolver SkillResolver) (*Skill, error
 	if err != nil {
 		return nil, err
 	}
-	return resolver.TryGetOrFetchByPathUp(ctx, l.file.skill.Repo.Key, p)
+	skill, err := resolver.TryGetOrFetchByPathUp(ctx, l.file.skill.Repo.Key, p)
+	if err != nil {
+		return nil, err
+	}
+	if noter, ok := resolver.(RelationNoter); ok {
+		noter.NoteRelation(l.file.skill, skill)
+	}
+	return skill, nil
 }
 
 // resolveTarget turns WrittenPath into the repository path it points to,

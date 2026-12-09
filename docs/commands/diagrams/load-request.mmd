@@ -1,0 +1,29 @@
+sequenceDiagram
+    autonumber
+    participant Cmd as команда (Run)
+    participant App as common.App
+    participant Cfg as config (Parse, Resolve)
+    participant Val as config/validator
+
+    Cmd->>App: LoadRequest(ctx, Source, Override, cwd)
+    activate App
+    alt конфиг: -c FILE, по умолчанию ai-skills.yaml
+        App->>Cfg: ReadFile + Parse
+        Cfg-->>App: Config + Warnings (устаревшее)
+        Note over App: base = папка конфига = корень проекта
+    else direct mode: -t TYPE -p PATH
+        App->>Cfg: Parse(«sources: []») + SourceSpec из флагов
+        Note over App: --type auto/flat/directory -> warning, источник local,<br/>github: "url [tree]", subpath по умолчанию skills
+    end
+    App->>Cfg: Resolve(cfg, override, base)
+    Cfg-->>App: model.Request (пути абсолютные)
+    App->>Val: Validate(ctx, req)
+    activate Val
+    Val-->>App: ConfigIssues
+    deactivate Val
+    alt есть ошибки (E...)
+        App->>Cmd: дерево проблем в stderr, (_, _, false)
+    else
+        App-->>Cmd: (req, warnings, true)
+    end
+    deactivate App

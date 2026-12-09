@@ -235,6 +235,20 @@ YAML frontmatter должен содержать `name`: lowercase буквы, �
 одинарные или двойные дефисы между сегментами. Имя берётся из frontmatter.
 Конфликт главных файлов и вложенные скилы дают ошибку.
 
+## Маркер `.ai-skills-managed`
+
+`sync` кладёт в папку каждого скила JSON-маркер: `source`, `commit`,
+`skill_path`, `reason`, `transformers`, `version`. Поле `reason` — почему
+скил попал в выборку:
+
+- выбран фильтром источника: `{"kind": "filter", "subpath": "library/skill/group_A"}`
+  (`subpath` — как записан в конфиге);
+- догружен по ссылке при `add_relations: true`:
+  `{"kind": "relation", "chain": [{"skill": "skill_A", "path": "library/skill/group_A/skill_A.skill.md"}]}` —
+  цепочка скилов, чьи ссылки привели к этому, от первого к ближайшему;
+  первый в цепочке выбран фильтром, его `reason` — в его собственном
+  маркере.
+
 ## Теги
 
 Приоритет: `!` → `&` → `|`; скобки меняют порядок.

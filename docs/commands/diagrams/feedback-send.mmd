@@ -1,0 +1,30 @@
+sequenceDiagram
+    autonumber
+    actor User as Пользователь (терминал)
+    participant Cmd as Feedback send (command/feedback.go)
+    participant App as common.App
+    participant Svc as handler.FeedbackService
+
+    User->>Cmd: feedback send ID|all
+    activate Cmd
+    Cmd->>App: LoadRequest(Source, {}, cwd)
+    App-->>Cmd: (Request, warnings, ok)
+    Cmd->>App: IsTerminal()
+    App-->>Cmd: bool
+    Note over Cmd: не терминал -> exit 1 и подсказка пользователю
+    loop каждый черновик (для all)
+        Cmd->>Svc: Preview(id)
+        activate Svc
+        Svc-->>Cmd: issue + hash показанного текста
+        deactivate Svc
+        Cmd-->>User: текст issue + [y/N]
+        User->>Cmd: y или yes
+        Note over Cmd: любой другой ответ -> "Not sent.", код 0
+        Cmd->>Svc: Send(id, hash)
+        activate Svc
+        Note over Svc: подробно: services/feedback-service.md
+        Svc-->>Cmd: черновик sent + IssueURL
+        deactivate Svc
+        Cmd-->>User: Sent: URL
+    end
+    deactivate Cmd

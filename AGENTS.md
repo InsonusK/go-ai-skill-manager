@@ -50,6 +50,11 @@
   - `DefaultExcludeFromChecks = ["examples", "templates"]` — единственное место
     умолчания; `SourceSpec.ExcludeFromChecks` и `Request.ExcludeFromChecks`
     (глобальный) дополняют друг друга.
+  - `SelectionReason{Kind, Subpath, Chain []RelationStep}` — почему скил в
+    выборке: `filter` (Subpath как в конфиге; когда вернутся теги —
+    добавится поле) или `relation` (Chain — рефереры от первого до
+    ближайшего, `RelationStep{Skill, Path}`; первый в цепочке
+    фильтр-выбран). Хранится в `Skill.SelectedBy`, пишется в маркер.
 - `model/issues`: интерфейс `Reportable{Report() IssueReportRow}` —
   `IssueReportRow{Code, Message, Where []Location}` (одна проблема, `Where`
   от общего к частному; `Location{Kind, Value}`, kinds: source, skill,
@@ -75,10 +80,15 @@
   report.feature` (там же уникальность номеров). Тесты сверяют слово, не
   номер.
 - `entity`: `Repository`, `Skill` (`FilesByPath` — чистый листер,
-  `DirOrMarkerPath()`), `File` (`Content`, `Path(kind)`, `Links()`), `Link`
+  `DirOrMarkerPath()`; `SelectedBy *model.SelectionReason` — почему скил в
+  выборке: фильтр или цепочка ссылок, nil при загрузке вне выбора), `File`
+  (`Content`, `Path(kind)`, `Links()`), `Link`
   (`MakeLink`, `Path(ctx, kind, resolver)`, `Skill(ctx, resolver)`),
   интерфейс `SkillResolver` и `ErrSkillNotCached` (объявлены в `entity`,
-  потому что `sourcing` импортирует `entity`).
+  потому что `sourcing` импортирует `entity`). Опциональный интерфейс
+  `RelationNoter`: `Link.Skill` после удачного резолва сообщает
+  `NoteRelation(from, to)` — так каталог узнаёт, какая ссылка догрузила
+  скил.
 - `entity` (target): `TargetSkillCatalog`, `TargetSkill`, `TargetFile` —
   скилы в том виде, в каком их запишут в target. Каждый — **слой** над
   нижним: исходным `Skill`/`File` или (в клоне) базовым `TargetSkill`/
@@ -102,7 +112,10 @@
   задаётся в `NewManager`), `SkillCatalog` (см. ниже).
 - `services/selector`: `SkillSelector{SkillCatalog}.Select(ctx, spec)
   ([]*Skill, issues.SkillIssues)` — наполняет каталог: `GetOrFetchByPath`
-  по `spec.Subpaths` (по умолчанию `"."`). **Теги пока не применяются**
+  по `spec.Subpaths` (по умолчанию `"."`). Каждому найденному скилу
+  проставляет `SelectedBy` = filter с subpath как в конфиге; скил, найденный
+  повторно под другим subpath, сохраняет первый фильтр.
+  **Теги пока не применяются**
   (см. «Отложено: фильтр по тегам»). Проблема не
   останавливает остальные subpath, кроме `source-acquire` и отмены
   контекста (`canceled`) — они прекращают источник. У каждой проблемы
@@ -149,6 +162,10 @@
 - `Skills()` — все загруженные скилы по одному, в порядке загрузки;
   догруженные позже идут в конец.
 - `AddRelations` — поле каталога (зеркало настройки `add_relations`).
+- `NoteRelation(from, to)` (реализация `entity.RelationNoter`, её зовёт
+  `Link.Skill`): если у `to` ещё нет `SelectedBy`, ставит relation-причину
+  с цепочкой `chain(from) + from`; причина уже стоящая (фильтр или более
+  ранняя ссылка) не перезаписывается.
 - Валидация при fetch: `pattern-conflict`, `invalid-name`/`invalid-skill`,
   `nested-skill`. Коды пути: `source-acquire` (провайдер не отдал
   репозиторий), `missing-subpath`, `unsafe-subpath`. `Source` заполнен.
@@ -321,7 +338,8 @@
   распознаются уже синхронизированные папки) — трансформер, последний в
   каждом target (`ManagedMarkerTransformer`, `managed-marker`): JSON
   `model.ManagedState{source (SourceKey объектом), commit (если известен),
-  skill_path (DirOrMarkerPath), transformers (применённые до него, без
+  skill_path (DirOrMarkerPath), reason (SelectionReason из
+  Skill.SelectedBy, omitempty), transformers (применённые до него, без
   себя), version (model.TransformVersion)}`;
   маркер, уже лежащий в исходном скиле (папка target как источник),
   заменяется, а не дублируется.

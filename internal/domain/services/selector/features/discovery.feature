@@ -33,6 +33,28 @@ Feature: Select the skills one source contributes
   When I select from subpaths ".,a" with tags ""
   Then discovered names are "one" and discovery error contains ""
 
+ Scenario: Every selected skill carries the filter that selected it
+  Given a source tree
+   """
+   {"a/SKILL.md":"---\nname: one\n---\n","b/SKILL.md":"---\nname: two\n---\n"}
+   """
+  When I select from subpaths "a,b" with tags ""
+  Then the selection reasons are
+   """
+   {"one":{"kind":"filter","subpath":"a"},"two":{"kind":"filter","subpath":"b"}}
+   """
+
+ Scenario: A skill reachable from two subpaths keeps the first filter as its reason
+  Given a source tree
+   """
+   {"a/SKILL.md":"---\nname: one\n---\n"}
+   """
+  When I select from subpaths ".,a" with tags ""
+  Then the selection reasons are
+   """
+   {"one":{"kind":"filter","subpath":"."}}
+   """
+
  Scenario: A structural issue from the catalog surfaces as a discovery error
   Given a source tree
    """

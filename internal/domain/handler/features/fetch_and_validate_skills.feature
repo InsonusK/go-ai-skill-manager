@@ -77,6 +77,25 @@ Feature: FetchAndValidateSkills loads what the sources select and checks it
    """
   And the catalog holds "one:a,one:b"
 
+ Scenario: Every skill carries why it is in the selection: its filter, or the chain of links that led to it
+  Given a repository "one" holding
+   """
+   {"a/SKILL.md":"---\nname: a\n---\n[b](../b/SKILL.md)\n","b/SKILL.md":"---\nname: b\n---\n[c](../c/SKILL.md)\n","c/SKILL.md":"---\nname: c\n---\n"}
+   """
+  And the sources are
+   | repository | subpath | tags | exclude_from_checks |
+   | one        | a       |      |                     |
+  And add relations is "true"
+  When I fetch and validate skills
+  Then there are no issues
+  And the catalog holds "one:a,one:b,one:c"
+  And the catalog reasons are
+   """
+   {"one:a":{"kind":"filter","subpath":"a"},
+    "one:b":{"kind":"relation","chain":[{"skill":"a","path":"a"}]},
+    "one:c":{"kind":"relation","chain":[{"skill":"a","path":"a"},{"skill":"b","path":"b"}]}}
+   """
+
  # Tags are not applied yet (see AGENTS.md): back when the tag filter is.
  @todo
  Scenario: A skill the tags reject is not loaded: it is neither checked nor a relation without add relations

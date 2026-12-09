@@ -29,16 +29,16 @@ Feature: Sync loads the skills, transforms them for each target, plans every tar
   And "/p/.claude/skills" is written with
    """
    {"guide/SKILL.md":"---\nname: guide\nwhen_to_use: on review\n---\n[x](./docs/x.md)\n","guide/docs/x.md":"[back](../SKILL.md)\n",
-    "guide/.ai-skills-managed":"{\n  \"source\": {\n    \"type\": \"local\",\n    \"path\": \"repo\"\n  },\n  \"skill_path\": \"a/guide\",\n  \"transformers\": [\n    \"flat\",\n    \"claude-when-to-use\"\n  ],\n  \"version\": \"go-3\"\n}\n",
+    "guide/.ai-skills-managed":"{\n  \"source\": {\n    \"type\": \"local\",\n    \"path\": \"repo\"\n  },\n  \"skill_path\": \"a/guide\",\n  \"reason\": {\n    \"kind\": \"filter\",\n    \"subpath\": \".\"\n  },\n  \"transformers\": [\n    \"flat\",\n    \"claude-when-to-use\"\n  ],\n  \"version\": \"go-3\"\n}\n",
     "h/SKILL.md":"---\nname: h\n---\n[g](../guide/docs/x.md)\n",
-    "h/.ai-skills-managed":"{\n  \"source\": {\n    \"type\": \"local\",\n    \"path\": \"repo\"\n  },\n  \"skill_path\": \"h.skill\",\n  \"transformers\": [\n    \"flat\",\n    \"claude-when-to-use\"\n  ],\n  \"version\": \"go-3\"\n}\n"}
+    "h/.ai-skills-managed":"{\n  \"source\": {\n    \"type\": \"local\",\n    \"path\": \"repo\"\n  },\n  \"skill_path\": \"h.skill\",\n  \"reason\": {\n    \"kind\": \"filter\",\n    \"subpath\": \".\"\n  },\n  \"transformers\": [\n    \"flat\",\n    \"claude-when-to-use\"\n  ],\n  \"version\": \"go-3\"\n}\n"}
    """
   And "/p/.agents/skills" is written with
    """
    {"guide/SKILL.md":"---\nname: guide\nwhenToUse: on review\n---\n[x](./docs/x.md)\n","guide/docs/x.md":"[back](../SKILL.md)\n",
-    "guide/.ai-skills-managed":"{\n  \"source\": {\n    \"type\": \"local\",\n    \"path\": \"repo\"\n  },\n  \"skill_path\": \"a/guide\",\n  \"transformers\": [\n    \"flat\"\n  ],\n  \"version\": \"go-3\"\n}\n",
+    "guide/.ai-skills-managed":"{\n  \"source\": {\n    \"type\": \"local\",\n    \"path\": \"repo\"\n  },\n  \"skill_path\": \"a/guide\",\n  \"reason\": {\n    \"kind\": \"filter\",\n    \"subpath\": \".\"\n  },\n  \"transformers\": [\n    \"flat\"\n  ],\n  \"version\": \"go-3\"\n}\n",
     "h/SKILL.md":"---\nname: h\n---\n[g](../guide/docs/x.md)\n",
-    "h/.ai-skills-managed":"{\n  \"source\": {\n    \"type\": \"local\",\n    \"path\": \"repo\"\n  },\n  \"skill_path\": \"h.skill\",\n  \"transformers\": [\n    \"flat\"\n  ],\n  \"version\": \"go-3\"\n}\n"}
+    "h/.ai-skills-managed":"{\n  \"source\": {\n    \"type\": \"local\",\n    \"path\": \"repo\"\n  },\n  \"skill_path\": \"h.skill\",\n  \"reason\": {\n    \"kind\": \"filter\",\n    \"subpath\": \".\"\n  },\n  \"transformers\": [\n    \"flat\"\n  ],\n  \"version\": \"go-3\"\n}\n"}
    """
 
  Scenario: Each target is planned against what its folder holds
@@ -141,3 +141,46 @@ Feature: Sync loads the skills, transforms them for each target, plans every tar
     ["shared-file-links","local:bad","","shared/notes.md",""]]
    """
   And the written targets are ""
+
+ Scenario: The marker tells why each skill is in the selection
+  Given a repository "rel" holding
+   """
+   {"grpA/c.skill.md":"---\nname: c\n---\n[d](../grpB/d.skill.md)\n","grpB/d.skill.md":"---\nname: d\n---\n"}
+   """
+  And the sources are
+   | repository | subpath | tags | exclude_from_checks |
+   | rel        | grpA    |      |                     |
+  And add relations is "true"
+  And a target "agents" at "/p/.agents/skills" with adapters ""
+  When I run sync
+  Then sync succeeds
+  And the synchronized skills are "guide,h,c,d"
+  And the marker of "c" in "/p/.agents/skills" has the reason
+   """
+   {"kind":"filter","subpath":"grpA"}
+   """
+  And the marker of "d" in "/p/.agents/skills" has the reason
+   """
+   {"kind":"relation","chain":[{"skill":"c","path":"grpA/c.skill.md"}]}
+   """
+
+ Scenario: A skill both selected by a filter and linked from another keeps the filter as its reason
+  Given a repository "rel" holding
+   """
+   {"x/SKILL.md":"---\nname: x\n---\n[y](../y/SKILL.md)\n","y/SKILL.md":"---\nname: y\n---\n"}
+   """
+  And the sources are
+   | repository | subpath | tags | exclude_from_checks |
+   | rel        | x,y     |      |                     |
+  And add relations is "true"
+  And a target "agents" at "/p/.agents/skills" with adapters ""
+  When I run sync
+  Then sync succeeds
+  And the marker of "y" in "/p/.agents/skills" has the reason
+   """
+   {"kind":"filter","subpath":"y"}
+   """
+  And the marker of "guide" in "/p/.agents/skills" has the reason
+   """
+   {"kind":"filter","subpath":"."}
+   """

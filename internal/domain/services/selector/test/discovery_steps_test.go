@@ -40,6 +40,7 @@ func initialize(sc *godog.ScenarioContext) {
 	var tree fstest.MapFS
 	var acquireCalls int
 	var names []string
+	var selected []*entity.Skill
 	var failure error
 	var problems issues.SkillIssues
 	var canceled bool
@@ -96,6 +97,7 @@ func initialize(sc *godog.ScenarioContext) {
 			failure = list
 		}
 		names = []string{}
+		selected = skills
 		for _, s := range skills {
 			names = append(names, s.Name)
 		}
@@ -129,6 +131,14 @@ func initialize(sc *godog.ScenarioContext) {
 			loaded = append(loaded, s.Name)
 		}
 		return testsupport.Equal(strings.Join(loaded, ","), want)
+	})
+	// the selection reasons are: skill name -> its selection reason.
+	sc.Step(`^the selection reasons are$`, func(ctx context.Context, d *godog.DocString) error {
+		got := map[string]*model.SelectionReason{}
+		for _, s := range selected {
+			got[s.Name] = s.SelectedBy
+		}
+		return testsupport.JSON(got, d)
 	})
 	sc.Step(`^the source provider was not acquired$`, func(ctx context.Context) error {
 		return testsupport.Equal(acquireCalls, 0)

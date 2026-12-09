@@ -17,11 +17,13 @@ import (
 
 // fakeSkillResolver answers TryGetOrFetchByPathUp with a preset skill or
 // error and records every path it was asked about; the other lookups are
-// never expected from a Link.
+// never expected from a Link. It is also a RelationNoter, recording every
+// relation it is told about.
 type fakeSkillResolver struct {
 	skill *entity.Skill
 	err   error
 	asked []string
+	noted [][2]string
 }
 
 func (r *fakeSkillResolver) GetByPath(ctx context.Context, key model.SourceKey, p string) ([]*entity.Skill, error) {
@@ -39,6 +41,10 @@ func (r *fakeSkillResolver) TryGetOrFetchByPath(ctx context.Context, key model.S
 func (r *fakeSkillResolver) TryGetOrFetchByPathUp(ctx context.Context, key model.SourceKey, p string) (*entity.Skill, error) {
 	r.asked = append(r.asked, key.String()+" "+p)
 	return r.skill, r.err
+}
+
+func (r *fakeSkillResolver) NoteRelation(from, to *entity.Skill) {
+	r.noted = append(r.noted, [2]string{from.Name, to.Name})
 }
 
 func registerLinkSteps(sc *godog.ScenarioContext) {
@@ -140,6 +146,15 @@ func registerLinkSteps(sc *godog.ScenarioContext) {
 	})
 	sc.Step(`^the resolver was asked for "([^"]*)"$`, func(ctx context.Context, want string) error {
 		return testsupport.Equal(strings.Join(resolver.asked, ","), want)
+	})
+	// the resolver noted the relation: the skills the link was written in
+	// and led to, by name, comma-separated; "" -- no relation was noted.
+	sc.Step(`^the resolver noted the relation "([^"]*)"$`, func(ctx context.Context, want string) error {
+		var got []string
+		for _, n := range resolver.noted {
+			got = append(got, n[0]+"->"+n[1])
+		}
+		return testsupport.Equal(strings.Join(got, ","), want)
 	})
 }
 
