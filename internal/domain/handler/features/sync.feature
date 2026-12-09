@@ -163,3 +163,24 @@ Feature: Sync loads the skills, transforms them for each target, plans every tar
    """
    {"kind":"relation","chain":[{"skill":"c","path":"grpA/c.skill.md"}]}
    """
+
+ Scenario: A skill both selected by a filter and linked from another keeps the filter as its reason
+  Given a repository "rel" holding
+   """
+   {"x/SKILL.md":"---\nname: x\n---\n[y](../y/SKILL.md)\n","y/SKILL.md":"---\nname: y\n---\n"}
+   """
+  And the sources are
+   | repository | subpath | tags | exclude_from_checks |
+   | rel        | x,y     |      |                     |
+  And add relations is "true"
+  And a target "agents" at "/p/.agents/skills" with adapters ""
+  When I run sync
+  Then sync succeeds
+  And the marker of "y" in "/p/.agents/skills" has the reason
+   """
+   {"kind":"filter","subpath":"y"}
+   """
+  And the marker of "guide" in "/p/.agents/skills" has the reason
+   """
+   {"kind":"filter","subpath":"."}
+   """
