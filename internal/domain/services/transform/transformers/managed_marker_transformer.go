@@ -13,12 +13,15 @@ import (
 // ManagedMarkerTransformer adds the marker file to every skill's folder.
 // It runs last in a target's pipeline, so the transformers it lists are
 // all the others. A marker the source skill already has (a target folder
-// used as a source) is replaced.
+// used as a source) is replaced. The marker also carries why the skill is
+// in the selection (Skill.SelectedBy), when that is known.
 //
 // Пример (скил guide из "a/guide" источника github:owner/repo@main,
-// коммит c0ffee, после flat и claude-when-to-use) -> "guide/.ai-skills-managed":
+// коммит c0ffee, выбран subpath "a", после flat и claude-when-to-use)
+// -> "guide/.ai-skills-managed":
 // {"source": {"type": "github", "path": "owner/repo", "tree": "main"},
 // "commit": "c0ffee", "skill_path": "a/guide",
+// "reason": {"kind": "filter", "subpath": "a"},
 // "transformers": ["flat", "claude-when-to-use"], "version": "go-3"}
 type ManagedMarkerTransformer struct{}
 
@@ -37,7 +40,7 @@ func (ManagedMarkerTransformer) transform(ctx context.Context, catalog *entity.T
 			return err
 		}
 		repo := s.Origin().Repo
-		state := model.ManagedState{Source: repo.Key, Commit: repo.Commit, SkillPath: s.Origin().DirOrMarkerPath(), Transformers: applied, Version: model.TransformVersion}
+		state := model.ManagedState{Source: repo.Key, Commit: repo.Commit, SkillPath: s.Origin().DirOrMarkerPath(), Reason: s.Origin().SelectedBy, Transformers: applied, Version: model.TransformVersion}
 		if state.Transformers == nil {
 			state.Transformers = []string{}
 		}

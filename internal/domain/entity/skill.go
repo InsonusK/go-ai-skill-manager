@@ -40,6 +40,10 @@ type Skill struct {
 	Repo                             *Repository
 	Document                         SkillDocument
 	MainFile                         *File // the skill's own file; Path is always "SKILL.md"
+	// SelectedBy is why the skill is in the selection: the filter that
+	// selected it, or the chain of links that led to it (add_relations).
+	// Nil when the skill was loaded outside a selection (a bare Fetch*).
+	SelectedBy *model.SelectionReason
 
 	scanned map[string][]*File // FilesByPath cache, keyed by the requested p
 }

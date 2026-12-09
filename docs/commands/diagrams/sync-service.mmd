@@ -1,0 +1,44 @@
+sequenceDiagram
+    autonumber
+    participant Svc as handler.SyncService
+    participant H as FetchAndValidateSkills
+    participant Base as entity.TargetSkillCatalog (базовый)
+    participant Pipe as transform.Pipeline
+    participant State as interfaces.StateReader
+    participant Plan as planning.Plan
+    participant Wr as interfaces.PlanWriter
+
+    Svc->>H: (ctx, req)
+    activate H
+    Note over H: подробно: fetch-and-validate.md
+    H-->>Svc: catalog + problems
+    deactivate H
+    Note over Svc: ошибки скилов -> стоп, issues.SkillIssues
+    Svc->>Base: NewTargetSkillCatalog(catalog.Skills())
+    Svc->>Pipe: [flat].Run(ctx, base)
+    activate Pipe
+    Pipe-->>Svc: warnings / error
+    deactivate Pipe
+    Note over Svc: общая часть всех target делается один раз
+    loop каждый target
+        Svc->>Base: Clone()
+        Base-->>Svc: слой поверх базового
+        Svc->>Pipe: [claude-when-to-use?, managed-marker].Run(клон)
+        activate Pipe
+        Pipe-->>Svc: warnings / error
+        deactivate Pipe
+        Svc->>State: Snapshot(ctx, target)
+        State-->>Svc: model.Managed по именам папок
+        Svc->>Plan: (target, клон, snapshot, removeOrphans)
+        Plan-->>Svc: TargetPlan + TargetIssues
+    end
+    alt проблемы target или dry_run
+        Svc-->>Svc: планы возвращаются, записи нет
+    else
+        loop target по порядку
+            Svc->>Wr: Apply(ctx, plan)
+            activate Wr
+            Wr-->>Svc: error (запись может оборваться на части target)
+            deactivate Wr
+        end
+    end

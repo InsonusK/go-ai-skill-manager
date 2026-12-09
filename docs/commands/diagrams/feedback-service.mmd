@@ -1,0 +1,38 @@
+sequenceDiagram
+    autonumber
+    participant Caller as CLI feedback / MCP-сервер
+    participant Svc as handler.FeedbackService
+    participant Mk as interfaces.MarkerReader
+    participant Dr as interfaces.FeedbackDrafts
+    participant Trk as interfaces.IssueTracker
+
+    Note over Caller,Trk: Draft: черновик, ничего не отправляется
+    Caller->>Svc: Draft(ctx, targets, input)
+    activate Svc
+    loop target по порядку, пока нет маркера
+        Svc->>Mk: ReadMarker(ctx, target, skill)
+        Mk-->>Svc: ManagedState (source, commit, skill_path)
+    end
+    Note over Svc: local-источник или тип без трекера -> ошибка до записи
+    Svc->>Dr: Save(.ai-skills/feedback/дата-скил-slug.md)
+    Dr-->>Svc: draft (занятый id -> -2, -3, ...)
+    Svc->>Svc: Compose: тело + блок контекста, kind -> метка; Hash(source, issue)
+    Svc-->>Caller: FeedbackPreview{Draft, Issue, Hash}
+    deactivate Svc
+
+    Note over Caller,Trk: Send: только после подтверждения пользователем
+    Caller->>Svc: Send(ctx, id, hash)
+    activate Svc
+    Svc->>Dr: Load(id)
+    Dr-->>Svc: draft
+    Note over Svc: статус не draft -> ошибка
+    Svc->>Svc: Hash(source, issue) == hash показанного?
+    Note over Svc: правка файла после подтверждения отменяет его
+    Svc->>Trk: OpenIssue(ctx, source, issue)
+    activate Trk
+    Trk-->>Svc: IssueURL (201)
+    deactivate Trk
+    Note over Svc: сбой трекера -> черновик остаётся draft
+    Svc->>Dr: MarkSent(IssueURL)
+    Svc-->>Caller: draft (sent, IssueURL)
+    deactivate Svc

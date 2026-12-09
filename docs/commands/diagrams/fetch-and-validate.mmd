@@ -1,0 +1,31 @@
+sequenceDiagram
+    autonumber
+    participant H as handler.FetchAndValidateSkills
+    participant Cat as sourcing.SkillCatalog
+    participant Sel as selector.SkillSelector
+    participant Mgr as sourcing.Manager
+    participant Val as validator.Manager
+
+    H->>Cat: SkillCatalog{Manager, AddRelations, ExcludeFromChecks}
+    loop каждый источник
+        H->>Sel: Select(ctx, spec)
+        activate Sel
+        loop каждый subpath (по умолчанию ".")
+            Sel->>Cat: GetOrFetchByPath(key, subpath)
+            activate Cat
+            Cat->>Mgr: Get(ctx, key)
+            Mgr-->>Cat: Repository (acquire, кэш)
+            Cat->>Cat: FetchByPath + проверки (nested-skill, invalid-name)
+            Cat-->>Sel: скилы или проблемы
+            deactivate Cat
+            Note over Sel: скилу проставляется SelectedBy = filter
+        end
+        Sel-->>H: скилы + проблемы источника (не останавливают другие)
+        deactivate Sel
+    end
+    H->>Val: Validate(ctx, catalog)
+    activate Val
+    Note over Val: link-validator: ссылки всех скилов;<br/>при add_relations догружает связанные<br/>через TryGetOrFetchByPathUp, NoteRelation<br/>строит цепочку SelectedBy = relation;<br/>skill-name-validator: дубли имён
+    Val-->>H: все проблемы
+    deactivate Val
+    H-->>H: (catalog, problems)

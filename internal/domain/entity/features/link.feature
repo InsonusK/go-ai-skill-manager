@@ -134,3 +134,14 @@ Feature: A Link knows the file it is written in and the path and skill it points
   And the resolver has the skill not cached
   When I read the first link of that file
   Then the link path as "skill-relative" fails as not cached
+  And the resolver noted the relation ""
+
+ Scenario: Resolving a link's skill tells a noting resolver about the relation
+  Given the file "docs/intro.md" of the skill at "a" contains
+   """
+   [X](../../b/x)
+   """
+  And the resolver finds the skill at "b"
+  When I read the first link of that file
+  Then the link skill is the skill at "b"
+  And the resolver noted the relation "one->two"

@@ -101,6 +101,14 @@ func initialize(sc *godog.ScenarioContext) {
 		}
 		return testsupport.Equal(strings.Join(names, ","), want)
 	})
+	// the catalog reasons are: repository:skill -> its selection reason.
+	sc.Step(`^the catalog reasons are$`, func(ctx context.Context, d *godog.DocString) error {
+		got := map[string]*model.SelectionReason{}
+		for _, s := range catalog.Skills() {
+			got[s.Repo.Key.Path+":"+s.Name] = s.SelectedBy
+		}
+		return testsupport.JSON(got, d)
+	})
 	sc.Step(`^there are no issues$`, func(ctx context.Context) error {
 		if len(problems) > 0 {
 			return fmt.Errorf("unexpected issues:\n%v", problems)
