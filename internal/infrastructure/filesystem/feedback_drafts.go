@@ -56,6 +56,7 @@ type draftFront struct {
 	Commit    string               `yaml:"commit,omitempty"`
 	SkillPath string               `yaml:"skill_path"`
 	CreatedAt time.Time            `yaml:"created_at"`
+	Approved  string               `yaml:"approved,omitempty"`
 	IssueURL  string               `yaml:"issue_url,omitempty"`
 	SentAt    *time.Time           `yaml:"sent_at,omitempty"`
 }
@@ -167,7 +168,7 @@ func encodeDraft(draft model.FeedbackDraft) ([]byte, error) {
 	front := draftFront{
 		Status: draft.Status, Kind: draft.Kind, Skill: draft.Skill,
 		Source: draftSource{Type: draft.Source.Type, Path: draft.Source.Path, Tree: draft.Source.Tree},
-		Commit: draft.Commit, SkillPath: draft.SkillPath, CreatedAt: draft.CreatedAt.UTC().Truncate(time.Second), IssueURL: draft.IssueURL,
+		Commit: draft.Commit, SkillPath: draft.SkillPath, CreatedAt: draft.CreatedAt.UTC().Truncate(time.Second), Approved: draft.Approved, IssueURL: draft.IssueURL,
 	}
 	if !draft.SentAt.IsZero() {
 		at := draft.SentAt.UTC().Truncate(time.Second)
@@ -214,7 +215,7 @@ func decodeDraft(raw []byte) (model.FeedbackDraft, error) {
 	draft := model.FeedbackDraft{
 		Status: front.Status, Kind: front.Kind, Skill: front.Skill,
 		Source: model.SourceKey{Type: front.Source.Type, Path: front.Source.Path, Tree: front.Source.Tree},
-		Commit: front.Commit, SkillPath: front.SkillPath, CreatedAt: front.CreatedAt, IssueURL: front.IssueURL,
+		Commit: front.Commit, SkillPath: front.SkillPath, CreatedAt: front.CreatedAt, Approved: front.Approved, IssueURL: front.IssueURL,
 		Title: strings.TrimSpace(title), Body: strings.TrimSpace(body),
 	}
 	if front.SentAt != nil {

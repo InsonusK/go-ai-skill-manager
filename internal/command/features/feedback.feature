@@ -43,7 +43,7 @@ Feature: Command line: feedback -- the agent drafts, the user confirms and sends
   And console contains "comes from the local source /p/skills: edit it there by hand"
   And project path ".ai-skills/feedback" exists "false"
 
- Scenario: Without the user's terminal nothing is sent and the user is asked to run send
+ Scenario: Without the user's terminal an unapproved draft isn't sent: the user is asked to send or approve
   Given I run argv
    """
    ["feedback","draft","--skill","guide","--kind","bug","--title","T","--body","B"]
@@ -51,9 +51,68 @@ Feature: Command line: feedback -- the agent drafts, the user confirms and sends
   And stdin holds "y\n"
   When I run arguments "feedback send 2026-09-27-guide-t"
   Then exit code is "1"
-  And console contains "feedback send asks the user to confirm and needs a terminal: ask the user to run it:\n  ai-skill-manager feedback send 2026-09-27-guide-t\n"
+  And console contains "feedback 2026-09-27-guide-t isn't approved\nAsk the user to send it from a terminal:\n  ai-skill-manager feedback send 2026-09-27-guide-t\nor to approve it first (then it sends without a terminal):\n  ai-skill-manager feedback approve 2026-09-27-guide-t\n"
   And the opened issues are ""
   And project file ".ai-skills/feedback/2026-09-27-guide-t.md" contains "status: draft"
+
+ Scenario: The user approves in the terminal; a send without it opens exactly that version
+  Given I run argv
+   """
+   ["feedback","draft","--skill","guide","--kind","bug","--title","T","--body","B"]
+   """
+  And the user's terminal answers "y"
+  When I run arguments "feedback approve 2026-09-27-guide-t"
+  Then exit code is "0"
+  And stdout contains "Title: T\n\nB\n"
+  And stdout contains "\nVersion: "
+  And stdout contains "Approve opening exactly this version?"
+  And stdout contains "Approved: feedback 2026-09-27-guide-t can be sent without a terminal now\n"
+  And project file ".ai-skills/feedback/2026-09-27-guide-t.md" contains "approved: "
+  Given the user's terminal is gone
+  When I run arguments "feedback send 2026-09-27-guide-t"
+  Then exit code is "0"
+  And stdout contains "Sent: https://github.com/o/r/issues/1\n"
+  And the opened issues are "T"
+  And project file ".ai-skills/feedback/2026-09-27-guide-t.md" contains "status: sent"
+
+ Scenario: Anything but yes approves nothing
+  Given I run argv
+   """
+   ["feedback","draft","--skill","guide","--kind","bug","--title","T","--body","B"]
+   """
+  And the user's terminal answers "n"
+  When I run arguments "feedback approve 2026-09-27-guide-t"
+  Then exit code is "0"
+  And stdout contains "Not approved.\n"
+  Given the user's terminal is gone
+  When I run arguments "feedback send 2026-09-27-guide-t"
+  Then exit code is "1"
+  And console contains "isn't approved"
+  And the opened issues are ""
+
+ Scenario: approve needs the user's terminal
+  Given I run argv
+   """
+   ["feedback","draft","--skill","guide","--kind","bug","--title","T","--body","B"]
+   """
+  When I run arguments "feedback approve 2026-09-27-guide-t"
+  Then exit code is "1"
+  And console contains "feedback approve records the user's decision and needs a terminal: ask the user to run it:\n  ai-skill-manager feedback approve 2026-09-27-guide-t\n"
+  And the opened issues are ""
+
+ Scenario: A draft edited after approval isn't sent without the user's terminal
+  Given I run argv
+   """
+   ["feedback","draft","--skill","guide","--kind","bug","--title","T","--body","B"]
+   """
+  And the user's terminal answers "y"
+  And I run arguments "feedback approve 2026-09-27-guide-t"
+  And project file ".ai-skills/feedback/2026-09-27-guide-t.md" gains "edited\n"
+  And the user's terminal is gone
+  When I run arguments "feedback send 2026-09-27-guide-t"
+  Then exit code is "1"
+  And console contains "feedback 2026-09-27-guide-t changed since it was approved"
+  And the opened issues are ""
 
  Scenario: The user confirms in the terminal: the issue is opened and the draft records it
   Given I run argv
@@ -89,6 +148,19 @@ Feature: Command line: feedback -- the agent drafts, the user confirms and sends
    | n      |
    |        |
    | yep    |
+
+ Scenario: show tells the version and whether it is approved
+  Given I run argv
+   """
+   ["feedback","draft","--skill","guide","--kind","bug","--title","T","--body","B"]
+   """
+  When I run arguments "feedback show 2026-09-27-guide-t"
+  Then stdout contains "Feedback 2026-09-27-guide-t: draft\nVersion: "
+  And stdout doesn't contain "(approved)"
+  Given the user's terminal answers "y"
+  And I run arguments "feedback approve 2026-09-27-guide-t"
+  When I run arguments "feedback show 2026-09-27-guide-t"
+  Then stdout contains " (approved)\n"
 
  Scenario: send all asks about every draft not yet sent or declined, each on its own answer
   Given I run argv

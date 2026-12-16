@@ -60,6 +60,10 @@ func initialize(sc *godog.ScenarioContext) {
 		terminal, input = true, unescape(answer)+"\n"
 		return nil
 	})
+	sc.Step(`^the user's terminal is gone$`, func(ctx context.Context) error {
+		terminal = false
+		return nil
+	})
 	sc.Step(`^stdin holds "([^"]*)"$`, func(ctx context.Context, text string) error {
 		input = unescape(text)
 		return nil
@@ -210,6 +214,14 @@ func initialize(sc *godog.ScenarioContext) {
 			return err
 		}
 		return testsupport.JSON(got, d)
+	})
+	sc.Step(`^project file "([^"]*)" gains "([^"]*)"$`, func(ctx context.Context, p, text string) error {
+		file := filepath.Join(dir, p)
+		raw, err := os.ReadFile(file)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(file, append(raw, unescape(text)...), 0o644)
 	})
 	sc.Step(`^project path "([^"]*)" exists "([^"]*)"$`, func(ctx context.Context, p, want string) error {
 		_, err := os.Stat(filepath.Join(dir, p))

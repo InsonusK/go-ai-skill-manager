@@ -200,6 +200,24 @@ func registerFeedbackSteps(sc *godog.ScenarioContext) {
 		testsupport.Log("send %s hash=%s error=%v", id, hash, failure)
 		return nil
 	})
+	sc.Step(`^I approve "([^"]*)" with the shown hash$`, func(ctx context.Context, id string) error {
+		_, failure = service.Approve(ctx, id, preview.Hash)
+		testsupport.Log("approve %s hash=%s error=%v", id, preview.Hash, failure)
+		return nil
+	})
+	sc.Step(`^I approve "([^"]*)" with hash "([^"]*)"$`, func(ctx context.Context, id, hash string) error {
+		_, failure = service.Approve(ctx, id, hash)
+		testsupport.Log("approve %s hash=%s error=%v", id, hash, failure)
+		return nil
+	})
+	sc.Step(`^I send the approved "([^"]*)"$`, func(ctx context.Context, id string) error {
+		_, failure = service.SendApproved(ctx, id)
+		testsupport.Log("sendApproved %s error=%v", id, failure)
+		return nil
+	})
+	sc.Step(`^the draft "([^"]*)" is( not)? approved$`, func(ctx context.Context, id, not string) error {
+		return testsupport.Equal(stored[id].Approved != "", not == "")
+	})
 	sc.Step(`^I decline "([^"]*)"$`, func(ctx context.Context, id string) error {
 		_, failure = service.Decline(ctx, id)
 		testsupport.Log("decline %s error=%v", id, failure)

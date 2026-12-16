@@ -102,6 +102,17 @@ func feedbackSteps(sc *godog.ScenarioContext, dir *string) {
 		failure = drafts().Save(ctx, draft)
 		return nil
 	})
+	sc.Step(`^I mark the loaded draft approved as "([^"]*)" and save it$`, func(ctx context.Context, hash string) error {
+		draft.Approved = hash
+		failure = drafts().Save(ctx, draft)
+		return nil
+	})
+	sc.Step(`^the loaded draft is approved as "([^"]*)"$`, func(ctx context.Context, want string) error {
+		if failure != nil {
+			return failure
+		}
+		return testsupport.Equal(draft.Approved, want)
+	})
 	sc.Step(`^I save a draft "([^"]*)"$`, func(ctx context.Context, want string) error {
 		failure = drafts().Save(ctx, model.FeedbackDraft{ID: want, Status: model.FeedbackDraftStatus, Title: "t", Body: "b"})
 		return nil

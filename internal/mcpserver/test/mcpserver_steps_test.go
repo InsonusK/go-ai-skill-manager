@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"regexp"
 	"strings"
 	"time"
 
@@ -17,6 +18,9 @@ import (
 	"github.com/cucumber/godog"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
+
+// versionLine is the dialog line with the shown version's hash prefix.
+var versionLine = regexp.MustCompile(`(?m)^Version: [0-9a-f]{12}$`)
 
 // markers is a fake interfaces.MarkerReader of one target: skill -> marker.
 type markers map[string]model.ManagedState
@@ -46,6 +50,7 @@ func initialize(sc *godog.ScenarioContext) {
 	var send any
 	var session *mcp.ClientSession
 	var result *mcp.CallToolResult
+	var service handler.FeedbackService
 	drafts := func() filesystem.FeedbackDrafts { return filesystem.FeedbackDrafts{Dir: dir} }
 
 	sc.Before(func(ctx context.Context, s *godog.Scenario) (context.Context, error) {
@@ -53,6 +58,10 @@ func initialize(sc *godog.ScenarioContext) {
 		dir, err = os.MkdirTemp("", "aism-mcp-test-")
 		protocol, lastID, managed, opened, dialogs = "", "", markers{}, []string{}, []string{}
 		canAsk, urlOnly, editDuringDialog, action, send, session, result = false, false, false, "", nil, nil, nil
+		service = handler.FeedbackService{
+			Markers: managed, Drafts: drafts(), Trackers: map[string]interfaces.IssueTracker{"github": tracker{titles: &opened}},
+			Now: func() time.Time { return time.Date(2026, 9, 27, 10, 0, 0, 0, time.UTC) }, Version: "1.2.0",
+		}
 		return ctx, err
 	})
 	sc.After(func(ctx context.Context, s *godog.Scenario, err error) (context.Context, error) {
@@ -67,10 +76,6 @@ func initialize(sc *godog.ScenarioContext) {
 			return nil
 		}
 		open := func(context.Context) (mcpserver.Project, error) {
-			service := handler.FeedbackService{
-				Markers: managed, Drafts: drafts(), Trackers: map[string]interfaces.IssueTracker{"github": tracker{titles: &opened}},
-				Now: func() time.Time { return time.Date(2026, 9, 27, 10, 0, 0, 0, time.UTC) }, Version: "1.2.0",
-			}
 			return mcpserver.Project{Service: service, Targets: []model.Target{{Name: "claude", Path: "/p/.claude/skills"}}, DraftsDir: dir}, nil
 		}
 		options := &mcp.ClientOptions{}
@@ -142,7 +147,7 @@ func initialize(sc *godog.ScenarioContext) {
 		return nil
 	})
 	sc.Step(`^the user edits the draft while the dialog is open$`, func(ctx context.Context) error { editDuringDialog = true; return nil })
-	sc.Step(`^the agent drafts a "([^"]*)" on "([^"]*)" titled "([^"]*)" with body "([^"]*)"$`, func(ctx context.Context, kind, skill, title, body string) error {
+	draft := func(ctx context.Context, kind, skill, title, body string) error {
 		if err := call(ctx, "feedback_draft", map[string]any{"skill": skill, "kind": kind, "title": title, "body": body}); err != nil {
 			return err
 		}
@@ -150,9 +155,32 @@ func initialize(sc *godog.ScenarioContext) {
 			lastID, _ = out["id"].(string)
 		}
 		return nil
+	}
+	sc.Step(`^the agent drafts a "([^"]*)" on "([^"]*)" titled "([^"]*)" with body "([^"]*)"$`, func(ctx context.Context, kind, skill, title, body string) error {
+		return draft(ctx, kind, skill, title, body)
+	})
+	sc.Step(`^the agent drafts a "([^"]*)" on "([^"]*)" titled "([^"]*)" with a body of (\d+) characters$`, func(ctx context.Context, kind, skill, title string, n int) error {
+		return draft(ctx, kind, skill, title, strings.Repeat("x", n))
 	})
 	sc.Step(`^the agent submits the draft$`, func(ctx context.Context) error {
 		return call(ctx, "feedback_submit", map[string]any{"id": lastID})
+	})
+	sc.Step(`^the user approves the draft$`, func(ctx context.Context) error {
+		preview, err := service.Preview(ctx, lastID)
+		if err != nil {
+			return err
+		}
+		_, err = service.Approve(ctx, lastID, preview.Hash)
+		testsupport.Log("approve %s error=%v", lastID, err)
+		return err
+	})
+	sc.Step(`^the user edits the draft after approving it$`, func(ctx context.Context) error {
+		d, err := drafts().Load(ctx, lastID)
+		if err != nil {
+			return err
+		}
+		d.Body = "edited after approval"
+		return drafts().Save(ctx, d)
 	})
 	// the tool result has: the listed fields of the structured result;
 	// DRAFTS is the drafts folder.
@@ -177,8 +205,24 @@ func initialize(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
+	// the user saw the dialog: DRAFTS is the drafts folder, HASH the shown
+	// version's hash prefix.
 	sc.Step(`^the user saw the dialog$`, func(ctx context.Context, d *godog.DocString) error {
-		return testsupport.Equal(dialogs, []string{d.Content})
+		want := strings.ReplaceAll(d.Content, "DRAFTS", dir)
+		got := make([]string, len(dialogs))
+		for i, dialog := range dialogs {
+			got[i] = versionLine.ReplaceAllString(dialog, "Version: HASH")
+		}
+		return testsupport.Equal(got, []string{want})
+	})
+	sc.Step(`^the user saw a dialog of at most (\d+) characters$`, func(ctx context.Context, n int) error {
+		if len(dialogs) != 1 {
+			return fmt.Errorf("dialogs=%d, want 1", len(dialogs))
+		}
+		if len(dialogs[0]) > n {
+			return fmt.Errorf("dialog is %d characters, want at most %d:\n%s", len(dialogs[0]), n, dialogs[0])
+		}
+		return nil
 	})
 	sc.Step(`^the user saw no dialog$`, func(ctx context.Context) error { return testsupport.Equal(dialogs, []string{}) })
 	sc.Step(`^the opened issues are "([^"]*)"$`, func(ctx context.Context, titles string) error {

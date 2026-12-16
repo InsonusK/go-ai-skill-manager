@@ -140,6 +140,43 @@ func (s FeedbackService) Send(ctx context.Context, id, hash string) (model.Feedb
 	return draft, nil
 }
 
+// Approve records hash (from Preview) as the version the user agreed to
+// send: SendApproved then opens it without asking again. The draft must
+// still be a draft and unchanged since the preview.
+func (s FeedbackService) Approve(ctx context.Context, id, hash string) (model.FeedbackDraft, error) {
+	draft, err := s.openDraft(ctx, id)
+	if err != nil {
+		return draft, err
+	}
+	if s.preview(draft).Hash != hash {
+		return draft, fmt.Errorf("feedback %s changed since it was shown: show it again", id)
+	}
+	draft.Approved = hash
+	if err := s.Drafts.Save(ctx, draft); err != nil {
+		return draft, err
+	}
+	slog.InfoContext(ctx, "feedback approved", "id", id)
+	return draft, nil
+}
+
+// SendApproved opens the issue of draft id without asking, but only the
+// version the user approved (Approve): the way an agent sends what the
+// user agreed to. Anything else — never approved or edited since — is
+// refused.
+func (s FeedbackService) SendApproved(ctx context.Context, id string) (model.FeedbackDraft, error) {
+	draft, err := s.openDraft(ctx, id)
+	if err != nil {
+		return draft, err
+	}
+	if draft.Approved == "" {
+		return draft, fmt.Errorf("feedback %s isn't approved", id)
+	}
+	if draft.Approved != s.preview(draft).Hash {
+		return draft, fmt.Errorf("feedback %s changed since it was approved", id)
+	}
+	return s.Send(ctx, id, draft.Approved)
+}
+
 // Decline closes draft id without sending it; the file stays as a trace.
 func (s FeedbackService) Decline(ctx context.Context, id string) (model.FeedbackDraft, error) {
 	draft, err := s.openDraft(ctx, id)
