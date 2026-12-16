@@ -202,8 +202,9 @@ claude mcp list          # ai-skill-manager: aism mcp - ✔ Connected
 
 При первом запуске `claude` в проекте одобрите сервер `ai-skill-manager`. Дальше
 попросите агента написать отзыв о скиле: он вызовет `feedback_draft`, затем
-`feedback_submit`, и Claude Code покажет итоговый issue с галочкой
-«Open this issue» — без неё ничего не отправится.
+`feedback_submit`, и Claude Code покажет диалог с резюме issue и путём к файлу
+черновика (полный текст — в нём) с галочкой «Open this issue» — без неё ничего
+не отправится.
 
 Без MCP — те же шаги командами:
 
@@ -211,6 +212,8 @@ claude mcp list          # ai-skill-manager: aism mcp - ✔ Connected
 aism feedback draft --skill guide --kind bug --title "Broken anchor" --body "The anchor #setup leads nowhere."
 # проверить .ai-skills/feedback/<id>.md, затем в своём терминале:
 aism feedback send <id>
+# или одобрить версию — тогда агент отправит её сам:
+aism feedback approve <id>
 ```
 
 Подробно — [docs/feedback.md](docs/feedback.md): [пошаговая настройка

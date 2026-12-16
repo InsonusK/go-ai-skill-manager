@@ -144,6 +144,34 @@ Feature: Store reads a skill's marker; FeedbackDrafts keeps feedback drafts as f
    B
    """
 
+ Scenario: An approved draft records the approved version's hash and reads it back
+  Given an empty target
+  And I create the draft "d" of a "bug" on "guide" titled "T" with body "B"
+  And I load the draft "d"
+  When I mark the loaded draft approved as "abcd1234" and save it
+  Then the draft file "d.md" is
+   """
+   ---
+   status: draft
+   kind: bug
+   skill: guide
+   source:
+     type: github
+     path: https://github.com/o/r
+     tree: main
+   commit: c0ffee
+   skill_path: a/guide
+   created_at: 2026-09-27T10:00:00Z
+   approved: abcd1234
+   ---
+
+   # T
+
+   B
+   """
+  When I load the draft "d"
+  Then the loaded draft is approved as "abcd1234"
+
  Scenario: A draft edited by hand is read as the user left it, CRLF line ends too
   Given an empty target
   And the draft file "d.md" contains

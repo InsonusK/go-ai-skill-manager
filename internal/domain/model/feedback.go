@@ -39,6 +39,10 @@ type FeedbackDraft struct {
 	CreatedAt time.Time
 	Title     string
 	Body      string
+	// Approved is the hash of the version the user agreed to send
+	// (FeedbackService.Approve); empty: not approved. An edit changes the
+	// hash, so the approval no longer matches.
+	Approved string
 	// IssueURL and SentAt are set once the draft is sent.
 	IssueURL string
 	SentAt   time.Time

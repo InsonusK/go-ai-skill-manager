@@ -25,7 +25,7 @@ Feature: MCP tools: the agent drafts a skill feedback, the user confirms it in t
    | 2026-07-28 |
    | 2025-11-25 |
 
- Scenario Outline: The user sees the whole issue and ticks send: it is opened (<protocol>)
+ Scenario Outline: The user sees the compact summary, reads the draft and ticks send: it is opened (<protocol>)
   Given the client speaks protocol "<protocol>"
   And the user answers the dialog "accept" ticking send
   When the agent drafts a "improvement" on "guide" titled "Add an example" with body "An example would help."
@@ -36,14 +36,12 @@ Feature: MCP tools: the agent drafts a skill feedback, the user confirms it in t
 
    Labels: enhancement
    Title: Add an example
+   Version: HASH
 
-   An example would help.
+   Read the full issue in the draft file before confirming:
+   DRAFTS/2026-09-27-guide-add-an-example.md
 
-   ---
-   Skill: `guide` (`a/guide` at commit `c0ffee`)
-   Source: github https://github.com/o/r
-   Sent with ai-skill-manager 1.2.0
-
+   Only this version is sent.
    """
   And the tool result has
    """
@@ -56,6 +54,14 @@ Feature: MCP tools: the agent drafts a skill feedback, the user confirms it in t
    | protocol   |
    | 2026-07-28 |
    | 2025-11-25 |
+
+ Scenario: A long issue doesn't flood the dialog
+  Given the client speaks protocol "2026-07-28"
+  And the user answers the dialog "accept" ticking send
+  When the agent drafts a "bug" on "guide" titled "Long report" with a body of 5000 characters
+  And the agent submits the draft
+  Then the user saw a dialog of at most 1000 characters
+  And the opened issues are "Long report"
 
  Scenario Outline: Anything but accept with send ticked sends nothing (<answer>)
   Given the client speaks protocol "2026-07-28"
@@ -75,7 +81,7 @@ Feature: MCP tools: the agent drafts a skill feedback, the user confirms it in t
    | "decline"                             |
    | "cancel"                              |
 
- Scenario Outline: A client without dialogs sends nothing and points the user to the terminal (<protocol>)
+ Scenario Outline: A client without dialogs sends nothing unapproved and points the user to approve (<protocol>)
   Given the client speaks protocol "<protocol>"
   And the client can't show dialogs
   When the agent drafts a "bug" on "guide" titled "T" with body "B"
@@ -86,7 +92,7 @@ Feature: MCP tools: the agent drafts a skill feedback, the user confirms it in t
    """
   And the tool result has
    """
-   {"message":"Not sent: this client can't ask the user to confirm. Ask the user to review DRAFTS/2026-09-27-guide-t.md and send it from their terminal: ai-skill-manager feedback send 2026-09-27-guide-t"}
+   {"message":"Not sent: this client can't ask the user to confirm. Ask the user to review DRAFTS/2026-09-27-guide-t.md and approve it: ai-skill-manager feedback approve 2026-09-27-guide-t — then call feedback_submit again. Or the user sends it from a terminal: ai-skill-manager feedback send 2026-09-27-guide-t"}
    """
   And the user saw no dialog
   And the opened issues are ""
@@ -96,6 +102,40 @@ Feature: MCP tools: the agent drafts a skill feedback, the user confirms it in t
    | 2026-07-28 |
    | 2025-11-25 |
 
+ Scenario Outline: A client without dialogs sends the draft the user approved (<protocol>)
+  Given the client speaks protocol "<protocol>"
+  And the client can't show dialogs
+  When the agent drafts a "bug" on "guide" titled "T" with body "B"
+  And the user approves the draft
+  And the agent submits the draft
+  Then the tool result has
+   """
+   {"sent":true,"issue_url":"https://github.com/o/r/issues/1","message":"Sent: https://github.com/o/r/issues/1"}
+   """
+  And the user saw no dialog
+  And the opened issues are "T"
+  And the draft is "sent"
+
+  Examples:
+   | protocol   |
+   | 2026-07-28 |
+   | 2025-11-25 |
+
+ Scenario: A draft edited after the user approved it isn't sent without dialogs
+  Given the client speaks protocol "2026-07-28"
+  And the client can't show dialogs
+  When the agent drafts a "bug" on "guide" titled "T" with body "B"
+  And the user approves the draft
+  And the user edits the draft after approving it
+  And the agent submits the draft
+  Then the tool result has
+   """
+   {"sent":false,"message":"Not sent: this client can't ask the user to confirm. Ask the user to review DRAFTS/2026-09-27-guide-t.md and approve it: ai-skill-manager feedback approve 2026-09-27-guide-t — then call feedback_submit again. Or the user sends it from a terminal: ai-skill-manager feedback send 2026-09-27-guide-t"}
+   """
+  And the user saw no dialog
+  And the opened issues are ""
+  And the draft is "draft"
+
  Scenario: A client showing only links (URL elicitation) gets no form and nothing is sent
   Given the client speaks protocol "2026-07-28"
   And the client shows only links, no forms
@@ -103,7 +143,7 @@ Feature: MCP tools: the agent drafts a skill feedback, the user confirms it in t
   And the agent submits the draft
   Then the tool result has
    """
-   {"sent":false,"message":"Not sent: this client can't ask the user to confirm. Ask the user to review DRAFTS/2026-09-27-guide-t.md and send it from their terminal: ai-skill-manager feedback send 2026-09-27-guide-t"}
+   {"sent":false,"message":"Not sent: this client can't ask the user to confirm. Ask the user to review DRAFTS/2026-09-27-guide-t.md and approve it: ai-skill-manager feedback approve 2026-09-27-guide-t — then call feedback_submit again. Or the user sends it from a terminal: ai-skill-manager feedback send 2026-09-27-guide-t"}
    """
   And the user saw no dialog
   And the opened issues are ""

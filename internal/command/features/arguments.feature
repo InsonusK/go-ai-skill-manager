@@ -132,6 +132,7 @@ Feature: CLI argument contract
    | action  |
    | show    |
    | send    |
+   | approve |
    | decline |
 
  Scenario Outline: Malformed feedback arguments fail parsing
@@ -142,7 +143,7 @@ Feature: CLI argument contract
   Then argument error contains "<error>"
   Examples:
    | args | error |
-   | ["feedback"] | feedback needs an action: draft, show, send, decline |
+   | ["feedback"] | feedback needs an action: draft, show, send, approve, decline |
    | ["feedback","post"] | unknown feedback action "post" |
    | ["feedback","send"] | feedback send needs the draft id |
    | ["feedback","show","a","b"] | unexpected argument "b" |

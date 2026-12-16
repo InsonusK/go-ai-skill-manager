@@ -146,6 +146,58 @@ Feature: Feedback about a skill goes to its source's issue tracker only as the u
   Then the feedback succeeds
   And the pending feedback is ""
 
+ Scenario: The approved version sends without asking again
+  Given I draft a "bug" feedback on "guide" titled "Broken anchor" with body "x"
+  When I approve "2026-09-27-guide-broken-anchor" with the shown hash
+  Then the feedback succeeds
+  And the draft "2026-09-27-guide-broken-anchor" is approved
+  When I send the approved "2026-09-27-guide-broken-anchor"
+  Then the feedback succeeds
+  And the tracker opened
+   """
+   [{"source":{"type":"github","path":"https://github.com/o/r","tree":"main"},
+     "issue":{"title":"Broken anchor","labels":["bug"],
+      "body":"x\n\n---\nSkill: `guide` (`a/guide` at commit `c0ffee`)\nSource: github https://github.com/o/r (tree `main`)\nSent with ai-skill-manager 1.2.0\n"}}]
+   """
+
+ Scenario: Approving a hash other than the shown one records nothing
+  Given I draft a "bug" feedback on "guide" titled "Broken anchor" with body "x"
+  When I approve "2026-09-27-guide-broken-anchor" with hash "0000"
+  Then the feedback fails with "changed since it was shown"
+  And the draft "2026-09-27-guide-broken-anchor" is not approved
+
+ Scenario: An unapproved draft doesn't send without asking
+  Given I draft a "bug" feedback on "guide" titled "Broken anchor" with body "x"
+  When I send the approved "2026-09-27-guide-broken-anchor"
+  Then the feedback fails with "isn't approved"
+  And the tracker opened
+   """
+   []
+   """
+
+ Scenario: A draft edited after approval sends only after it is approved again
+  Given I draft a "bug" feedback on "guide" titled "Broken anchor" with body "x"
+  And I approve "2026-09-27-guide-broken-anchor" with the shown hash
+  And the user edits the body of "2026-09-27-guide-broken-anchor" to "edited"
+  When I send the approved "2026-09-27-guide-broken-anchor"
+  Then the feedback fails with "changed since it was approved"
+  When I preview "2026-09-27-guide-broken-anchor"
+  And I approve "2026-09-27-guide-broken-anchor" with the shown hash
+  And I send the approved "2026-09-27-guide-broken-anchor"
+  Then the feedback succeeds
+  And the tracker opened
+   """
+   [{"source":{"type":"github","path":"https://github.com/o/r","tree":"main"},
+     "issue":{"title":"Broken anchor","labels":["bug"],
+      "body":"edited\n\n---\nSkill: `guide` (`a/guide` at commit `c0ffee`)\nSource: github https://github.com/o/r (tree `main`)\nSent with ai-skill-manager 1.2.0\n"}}]
+   """
+
+ Scenario: A sent draft can't be approved
+  Given I draft a "bug" feedback on "guide" titled "Broken anchor" with body "x"
+  And I send "2026-09-27-guide-broken-anchor" with the shown hash
+  When I approve "2026-09-27-guide-broken-anchor" with the shown hash
+  Then the feedback fails with "is already sent"
+
  Scenario: A tracker failure leaves the draft a draft
   Given I draft a "bug" feedback on "guide" titled "Broken anchor" with body "x"
   And the tracker fails with "401 Bad credentials"

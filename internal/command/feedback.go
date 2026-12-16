@@ -34,7 +34,8 @@ var feedbackActions = [][3]string{
 	{"draft", "draft --skill NAME --kind bug|improvement --title TEXT\n      (--body TEXT | --body-file FILE|-) [-c FILE]",
 		"Write the draft to .ai-skills/feedback/ next to the config;\nnothing is sent"},
 	{"show", "show ID [-c FILE]", "Show the draft and the issue it would open"},
-	{"send", "send ID|all [-c FILE]", "Show it, ask for confirmation, open the issue\n(asks in a terminal only: the user runs it);\nall: every draft not yet sent or declined, asking for each"},
+	{"send", "send ID|all [-c FILE]", "Show it, ask for confirmation, open the issue\n(asks in a terminal only; without one, opens an approved\ndraft); all: every draft not yet sent or declined, asking for each"},
+	{"approve", "approve ID [-c FILE]", "Show the issue and record the approval of exactly this\nversion (asks in a terminal only: the user runs it);\na send without a terminal then opens it"},
 	{"decline", "decline ID [-c FILE]", "Close the draft without sending; the file stays"},
 }
 
@@ -104,7 +105,7 @@ func (f *Feedback) Help(global []common.Flag) string {
 	if i < 0 {
 		h := common.Help{
 			Usage:        []string{"aism feedback <action> [options]"},
-			Description:  "Report a bug or suggest an improvement to a skill's source as a GitHub issue.\nAn agent may draft; only the user sends, after reading what is sent.\n\n" + about,
+			Description:  "Report a bug or suggest an improvement to a skill's source as a GitHub issue.\nAn agent may draft, and send what the user approved; only the user\napproves or sends, after reading what is sent.\n\n" + about,
 			EntriesTitle: "Actions",
 			Flags:        f.flags(),
 			Global:       global,
@@ -129,9 +130,10 @@ func (f *Feedback) Help(global []common.Flag) string {
 	}.String()
 }
 
-// Run runs the action. Only draft, show and decline work without a
-// terminal; send asks the user and so needs one: an agent can draft, but
-// only the user sends.
+// Run runs the action. Draft, show and decline work without a terminal;
+// approve and send ask the user and so need one — but a send of an
+// approved draft works without: an agent can draft, and send what the
+// user approved.
 func (f *Feedback) Run(ctx context.Context, app *common.App, cwd string) int {
 	req, warnings, ok := app.LoadRequest(ctx, f.Source, config.Overrides{}, cwd)
 	if !ok {
@@ -167,6 +169,16 @@ func (f *Feedback) Run(ctx context.Context, app *common.App, cwd string) int {
 			return 1
 		}
 		fmt.Fprintf(app.Out, "Feedback %s: %s\n", id, preview.Draft.Status)
+		if preview.Draft.Status == model.FeedbackDraftStatus {
+			fmt.Fprintf(app.Out, "Version: %s", preview.Hash[:12])
+			switch {
+			case preview.Draft.Approved == preview.Hash:
+				fmt.Fprint(app.Out, " (approved)")
+			case preview.Draft.Approved != "":
+				fmt.Fprint(app.Out, " (an earlier version approved)")
+			}
+			fmt.Fprintln(app.Out)
+		}
 		if preview.Draft.IssueURL != "" {
 			fmt.Fprintf(app.Out, "Issue: %s\n", preview.Draft.IssueURL)
 		}
@@ -180,17 +192,66 @@ func (f *Feedback) Run(ctx context.Context, app *common.App, cwd string) int {
 		}
 		fmt.Fprintf(app.Out, "Feedback %s declined; the draft stays as a trace\n", id)
 		return 0
+	case "approve":
+		return f.approve(ctx, app, service, id)
 	default:
 		return f.send(ctx, app, service, id)
 	}
 }
 
-// send shows what would be sent and sends it only on the user's
-// "y" typed in a terminal.
+// approve shows what would be sent and, on the user's "y" typed in a
+// terminal, records the approval of exactly this version: a send without
+// a terminal (an agent's) then opens it.
+func (f *Feedback) approve(ctx context.Context, app *common.App, service handler.FeedbackService, id string) int {
+	if app.IsTerminal == nil || !app.IsTerminal() {
+		fmt.Fprintf(app.Err, "feedback approve records the user's decision and needs a terminal: ask the user to run it:\n  %s\n", f.approveCommand(id))
+		return 1
+	}
+	preview, err := service.Preview(ctx, id)
+	if err != nil {
+		fmt.Fprintln(app.Err, err)
+		return 1
+	}
+	if preview.Draft.Status != model.FeedbackDraftStatus {
+		fmt.Fprintf(app.Err, "feedback %s is already %s\n", id, preview.Draft.Status)
+		return 1
+	}
+	printIssue(app.Out, preview)
+	fmt.Fprintf(app.Out, "\nVersion: %s\n", preview.Hash[:12])
+	fmt.Fprint(app.Out, "\nApprove opening exactly this version? A send without a terminal then opens it. [y/N] ")
+	answer, err := bufio.NewReader(app.In).ReadString('\n')
+	if err != nil && err != io.EOF {
+		fmt.Fprintln(app.Err, err)
+		return 1
+	}
+	if reply := strings.ToLower(strings.TrimSpace(answer)); reply != "y" && reply != "yes" {
+		fmt.Fprintln(app.Out, "Not approved.")
+		return 0
+	}
+	if _, err := service.Approve(ctx, id, preview.Hash); err != nil {
+		fmt.Fprintln(app.Err, err)
+		return 1
+	}
+	fmt.Fprintf(app.Out, "Approved: feedback %s can be sent without a terminal now\n", id)
+	return 0
+}
+
+// send shows what would be sent and sends it only on the user's "y"
+// typed in a terminal. Without a terminal (an agent's send) it opens only
+// the draft the user approved; send all always asks, so it needs one.
 func (f *Feedback) send(ctx context.Context, app *common.App, service handler.FeedbackService, id string) int {
 	if app.IsTerminal == nil || !app.IsTerminal() {
-		fmt.Fprintf(app.Err, "feedback send asks the user to confirm and needs a terminal: ask the user to run it:\n  %s\n", f.sendCommand(id))
-		return 1
+		if id == sendAll {
+			fmt.Fprintf(app.Err, "feedback send asks the user to confirm and needs a terminal: ask the user to run it:\n  %s\n", f.sendCommand(id))
+			return 1
+		}
+		draft, err := service.SendApproved(ctx, id)
+		if err != nil {
+			fmt.Fprintf(app.Err, "%v\nAsk the user to send it from a terminal:\n  %s\nor to approve it first (then it sends without a terminal):\n  %s\n", err, f.sendCommand(id), f.approveCommand(id))
+			return 1
+		}
+		fmt.Fprintf(app.Out, "Sent: %s\n", draft.IssueURL)
+		return 0
 	}
 	// One reader for all the answers: it reads ahead.
 	answers := bufio.NewReader(app.In)
@@ -291,7 +352,15 @@ func printIssue(out io.Writer, preview handler.FeedbackPreview) {
 func draftID(arg string) string { return strings.TrimSuffix(filepath.Base(arg), ".md") }
 
 func (f *Feedback) sendCommand(id string) string {
-	cmd := "ai-skill-manager feedback send " + id
+	return f.command("send", id)
+}
+
+func (f *Feedback) approveCommand(id string) string {
+	return f.command("approve", id)
+}
+
+func (f *Feedback) command(action, id string) string {
+	cmd := "ai-skill-manager feedback " + action + " " + id
 	if f.Source.Config != "" {
 		cmd += " -c " + f.Source.Config
 	}

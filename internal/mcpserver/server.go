@@ -93,7 +93,7 @@ func submitSpec() *mcp.Tool {
 	return &mcp.Tool{
 		Name: "feedback_submit",
 		Description: "Ask the user to confirm a feedback draft and, only if the user confirms, open it as an issue in the skill's source repository. " +
-			"The user sees the full issue in a dialog. If the client can't show one, the user sends it from a terminal.",
+			"The dialog shows the summary and the draft file to read in full. If the client can't show one, only a draft the user approved in a terminal (ai-skill-manager feedback approve) is sent.",
 		Annotations: &mcp.ToolAnnotations{Title: "Send skill feedback after the user confirms", DestructiveHint: &no, OpenWorldHint: &yes},
 	}
 }
@@ -102,7 +102,7 @@ func submitSpec() *mcp.Tool {
 func NewServer(open Open, version string) *mcp.Server {
 	server := mcp.NewServer(&mcp.Implementation{Name: "ai-skill-manager", Title: "AI Skill Manager", Version: version}, &mcp.ServerOptions{
 		Instructions: "Report a bug or suggest an improvement to a skill you use, as an issue in the repository the skill was synced from. " +
-			"Call feedback_draft, then feedback_submit: the user reads the issue and decides whether to send it. Never put the user's code or data in the issue.",
+			"Call feedback_draft, then feedback_submit: the user reads the draft file and decides whether to send it. Never put the user's code or data in the issue.",
 	})
 	mcp.AddTool(server, draftSpec(), draftTool(open))
 	mcp.AddTool(server, submitSpec(), submitTool(open))
@@ -158,13 +158,23 @@ func submitTool(open Open) mcp.ToolHandlerFor[SubmitInput, SubmitOutput] {
 			return nil, SubmitOutput{}, fmt.Errorf("feedback %s is already %s", id, preview.Draft.Status)
 		}
 		if !canAsk(req.ClientCapabilities()) {
-			return nil, SubmitOutput{Message: "Not sent: this client can't ask the user to confirm. Ask the user to review " +
-				filepath.Join(project.DraftsDir, id+".md") + " and send it from their terminal: ai-skill-manager feedback send " + id}, nil
+			// No dialog to ask in: only the version the user approved in
+			// their terminal (feedback approve) goes out.
+			if preview.Draft.Approved == "" || preview.Draft.Approved != preview.Hash {
+				return nil, SubmitOutput{Message: "Not sent: this client can't ask the user to confirm. Ask the user to review " +
+					filepath.Join(project.DraftsDir, id+".md") + " and approve it: ai-skill-manager feedback approve " + id +
+					" — then call feedback_submit again. Or the user sends it from a terminal: ai-skill-manager feedback send " + id}, nil
+			}
+			draft, err := project.Service.SendApproved(ctx, id)
+			if err != nil {
+				return nil, SubmitOutput{}, err
+			}
+			return nil, SubmitOutput{Sent: true, IssueURL: draft.IssueURL, Message: "Sent: " + draft.IssueURL}, nil
 		}
 		return &mcp.CallToolResult{
 			InputRequests: mcp.InputRequestMap{confirmRequest: &mcp.ElicitParams{
 				Mode:    "form",
-				Message: confirmation(preview),
+				Message: confirmation(preview, filepath.Join(project.DraftsDir, id+".md")),
 				RequestedSchema: map[string]any{
 					"type": "object",
 					"properties": map[string]any{
@@ -189,11 +199,14 @@ func canAsk(caps *mcp.ClientCapabilities) bool {
 	return caps.Elicitation.Form != nil || caps.Elicitation.URL == nil
 }
 
-// confirmation is the dialog's text: where the issue goes and all of it.
-func confirmation(preview handler.FeedbackPreview) string {
+// confirmation is the dialog's text: the action, where the issue goes, its
+// summary and the version agreed on. The body stays in the draft file — a
+// long issue must not flood the dialog and push its confirm button down.
+func confirmation(preview handler.FeedbackPreview, draftFile string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Open an issue in %s?\n\n", repository(preview.Draft.Source))
-	fmt.Fprintf(&b, "Labels: %s\nTitle: %s\n\n%s", strings.Join(preview.Issue.Labels, ", "), preview.Issue.Title, preview.Issue.Body)
+	fmt.Fprintf(&b, "Labels: %s\nTitle: %s\nVersion: %s\n\n", strings.Join(preview.Issue.Labels, ", "), preview.Issue.Title, preview.Hash[:12])
+	fmt.Fprintf(&b, "Read the full issue in the draft file before confirming:\n%s\n\nOnly this version is sent.", draftFile)
 	return b.String()
 }
 
