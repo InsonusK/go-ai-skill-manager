@@ -87,19 +87,19 @@ Feature: Command line: sync and validate
   And console contains "<code>"
   And project path "out" exists "false"
   Examples:
-   | command  | setting            | code                  |
-   | validate | tags: [go]         | E102 unsupported-tags |
-   | sync     | subpath: ../escape | E103 unsafe-subpath   |
+   | command  | setting            | code                 |
+   | validate | tags: ['(go']      | E101 invalid-tags    |
+   | sync     | subpath: ../escape | E103 unsafe-subpath  |
 
  Scenario Outline: Color mode controls logs and problem reports
   Given CLI project
    """
-   {"ai-skills.yaml":"sources:\n  - path: skills\n    tags: [go]\ntarget: out\n","skills/a/SKILL.md":"---\nname: a\n---\n"}
+   {"ai-skills.yaml":"sources:\n  - path: skills\n    tags: ['(go']\ntarget: out\n","skills/a/SKILL.md":"---\nname: a\n---\n"}
    """
   When I run arguments "validate --color <mode>"
   Then exit code is "1"
   And console contains ANSI "<ansi>"
-  And problem code "E102 unsupported-tags" is colored "<ansi>"
+  And problem code "E101 invalid-tags" is colored "<ansi>"
   Examples:
    | mode   | ansi  |
    | always | true  |

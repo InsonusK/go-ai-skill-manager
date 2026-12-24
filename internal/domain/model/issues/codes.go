@@ -16,7 +16,7 @@ type Code string
 // whatever its letter: it is what users search by.
 const (
 	CodeInvalidTags        Code = "invalid-tags"
-	CodeUnsupportedTags    Code = "unsupported-tags"
+	CodeUnsupportedTags    Code = "unsupported-tags" // retired: tags filter is back; E102 is never reused
 	CodeUnsafeSubpath      Code = "unsafe-subpath"
 	CodeDuplicateSource    Code = "duplicate-source"
 	CodeConflictingExclude Code = "conflicting-exclude"

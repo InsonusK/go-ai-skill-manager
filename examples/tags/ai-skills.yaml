@@ -1,0 +1,7 @@
+# Демо фильтра по тегам: из трёх скилов выбирается только go-cli
+# (stack/go и не deprecated).
+sources:
+  - path: source
+    tags: ["stack/go & !deprecated"]
+
+target: .agents/skills
