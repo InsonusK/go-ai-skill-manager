@@ -10,7 +10,8 @@ sources: # OPTIONAL; defaults to an empty list.
       - skills/go
     exclude_from_checks: # OPTIONAL; adds to settings.validation.exclude_from_checks.
       - fixtures
-    # tags is not supported yet: validation reports unsupported-tags.
+    tags: # OPTIONAL; selects only matching skills (booleans &, |, !, parens, patterns stack/*).
+      - stack/go & !deprecated
 
   - path: https://github.com/example/ai-skills.git # REQUIRED; Git URL for github.
     type: github # Set it for GitHub URLs; local is the default.
