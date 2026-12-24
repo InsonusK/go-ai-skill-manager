@@ -96,8 +96,6 @@ Feature: FetchAndValidateSkills loads what the sources select and checks it
     "one:c":{"kind":"relation","chain":[{"skill":"a","path":"a"},{"skill":"b","path":"b"}]}}
    """
 
- # Tags are not applied yet (see AGENTS.md): back when the tag filter is.
- @todo
  Scenario: A skill the tags reject is not loaded: it is neither checked nor a relation without add relations
   Given a repository "one" holding
    """

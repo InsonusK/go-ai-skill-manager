@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"strings"
 
 	"github.com/InsonusK/go-ai-skill-manager/internal/domain/entity"
 	"github.com/InsonusK/go-ai-skill-manager/internal/domain/model"
@@ -17,21 +16,19 @@ type SkillSelector struct {
 	SkillCatalog *sourcing.SkillCatalog
 }
 
-// Select loads into the catalog the skills spec selects by path: for each
-// of its subpaths (defaulting to ".") it calls catalog.GetOrFetchByPath
-// with spec's SourceKey -- catalog itself acquires the Repository (via its
-// Manager, lazily/cached), normalizes the path, and finds, validates and
-// remembers every skill at or below it. Select returns them, each once.
-// Every found skill is told the filter that selected it
+// Select loads into the catalog the skills spec selects by path and tags:
+// for each of its subpaths (defaulting to ".") it calls
+// catalog.GetOrFetchByPath with spec's SourceKey and a TagsFilter of
+// spec's tag expressions -- catalog itself acquires the Repository (via
+// its Manager, lazily/cached), normalizes the path, and finds, filters,
+// validates and remembers the skills at or below it. Select returns them,
+// each once. Every selected skill is told the filter that selected it
 // (Skill.SelectedBy); a skill found again under another subpath keeps the
 // first filter.
 //
-// spec.Tags are not applied yet: selecting by tags is postponed (see
-// AGENTS.md), every skill under the subpaths is selected.
-//
-// spec must have passed config/validator.Validate: a subpath leading out
-// of the source reaching Select is a bug in the caller, and Select panics
-// on it.
+// spec must have passed config/validator.Validate: a tag expression that
+// doesn't parse or a subpath leading out of the source reaching Select is
+// a bug in the caller, and Select panics on it.
 //
 // Problems never stop the other subpaths, except those that stop the whole
 // source: a source that can't be acquired ("source-acquire") and a
@@ -44,6 +41,14 @@ type SkillSelector struct {
 //   - провайдер не отдал репозиторий -> ни одного скила, одна проблема
 //     source-acquire (а не по одной на каждый subpath)
 func (d SkillSelector) Select(ctx context.Context, spec model.SourceSpec) ([]*entity.Skill, issues.SkillIssues) {
+	filter, err := NewTagsFilter(spec.Tags)
+	if err != nil {
+		panic(fmt.Sprintf("skill_selector: %v -- config/validator.Validate must reject it", err))
+	}
+	var filters []entity.SkillFilter
+	if len(spec.Tags) > 0 {
+		filters = []entity.SkillFilter{filter}
+	}
 	source := spec.Key().String()
 	var problems issues.SkillIssues
 	selected := []*entity.Skill{}
@@ -53,7 +58,7 @@ func (d SkillSelector) Select(ctx context.Context, spec model.SourceSpec) ([]*en
 		paths = []string{"."}
 	}
 	for _, p := range paths {
-		found, err := d.SkillCatalog.GetOrFetchByPath(ctx, spec.Key(), p)
+		found, err := d.SkillCatalog.GetOrFetchByPath(ctx, spec.Key(), p, filters...)
 		if errors.Is(err, entity.ErrSkillNotCached) {
 			// Not an error to report but a broken invariant: Select is the
 			// initial load, it only fetches -- following a Link to another
@@ -79,7 +84,7 @@ func (d SkillSelector) Select(ctx context.Context, spec model.SourceSpec) ([]*en
 		}
 		for _, s := range found {
 			if s.SelectedBy == nil {
-				s.SelectedBy = &model.SelectionReason{Kind: model.SelectionReasonFilter, Subpath: p}
+				s.SelectedBy = &model.SelectionReason{Kind: model.SelectionReasonFilter, Subpath: p, Tags: spec.Tags}
 			}
 			if !seen[s.Key()] {
 				selected = append(selected, s)
@@ -129,19 +134,3 @@ func stopsSource(ctx context.Context, list issues.SkillIssues) bool {
 }
 
 func isNotExist(err error) bool { return errors.Is(err, fs.ErrNotExist) }
-
-func Tags(s *entity.Skill) []string {
-	raw := s.Document.Properties["tags"]
-	if text, ok := raw.(string); ok {
-		return []string{strings.TrimSpace(text)}
-	}
-	out := []string{}
-	if list, ok := raw.([]any); ok {
-		for _, v := range list {
-			if text, ok := v.(string); ok {
-				out = append(out, strings.TrimSpace(text))
-			}
-		}
-	}
-	return out
-}

@@ -38,7 +38,7 @@ Found 1 problem(s)
 
 | Code | Cause | Fix |
 | --- | --- | --- |
-| `unsupported-tags`, `invalid-tags` | `tags` in a source | Remove `tags`. |
+| `invalid-tags` | A `tags` expression doesn't parse | Fix the expression (`&`, `\|`, `!`, parens, `*`, `**`). |
 | `unsafe-subpath` | `subpath` leads out of the source | Use a path inside the source. |
 | `duplicate-source`, `conflicting-exclude` | Two sources of one repository repeat each other or differ in `exclude_from_checks` | Merge them, or give both the same list. |
 | `target-overlap` | Two targets share or nest folders | Give each target its own folder. |
