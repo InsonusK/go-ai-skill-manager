@@ -24,12 +24,14 @@ type RelationStep struct {
 // SelectionReason explains why a skill is in the selection. For
 // SelectionReasonFilter it is the filter that selected it: Subpath as
 // written in the source's config entry (the source itself is the skill's
-// repository key). For SelectionReasonRelation it is Chain, the referrers
-// from the first one down to the skill that directly links to this one;
-// the chain's first skill is filter-selected, its own reason tells the
-// filter.
+// repository key) and Tags as its tag expressions (empty selects every
+// skill under the subpaths). For SelectionReasonRelation it is Chain, the
+// referrers from the first one down to the skill that directly links to
+// this one; the chain's first skill is filter-selected, its own reason
+// tells the filter.
 type SelectionReason struct {
 	Kind    SelectionReasonKind `json:"kind"`
 	Subpath string              `json:"subpath,omitempty"`
+	Tags    []string            `json:"tags,omitempty"`
 	Chain   []RelationStep      `json:"chain,omitempty"`
 }

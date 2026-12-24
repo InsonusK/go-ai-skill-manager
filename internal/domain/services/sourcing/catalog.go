@@ -103,8 +103,18 @@ func (c *SkillCatalog) GetByPathUp(ctx context.Context, key model.SourceKey, p s
 // Repository, fetches every valid skill at or below start (FetchByPath)
 // and remembers them (addPath). Invalid candidates are returned as
 // model.Issues next to the valid skills.
-func (c *SkillCatalog) GetOrFetchByPath(ctx context.Context, key model.SourceKey, start string) ([]*entity.Skill, error) {
+//
+// With filters, only the skills every filter accepts are fetched: a
+// rejected skill is not validated and not remembered. A cached answer --
+// always the complete, unfiltered one, see below -- is filtered in memory
+// instead. A filtered fetch remembers each accepted skill at its own
+// location but no answer for start: the next caller with other filters
+// fetches again instead of getting a stale filtered list.
+func (c *SkillCatalog) GetOrFetchByPath(ctx context.Context, key model.SourceKey, start string, filters ...entity.SkillFilter) ([]*entity.Skill, error) {
 	skills, err := c.GetByPath(ctx, key, start)
+	if err == nil && len(filters) > 0 {
+		skills = acceptedSkills(filters, skills)
+	}
 	if !errors.Is(err, entity.ErrSkillNotCached) {
 		return skills, err
 	}
@@ -112,7 +122,7 @@ func (c *SkillCatalog) GetOrFetchByPath(ctx context.Context, key model.SourceKey
 	if err != nil {
 		return nil, err
 	}
-	skills, problems := c.FetchByPath(ctx, repo, start)
+	skills, problems := c.FetchByPath(ctx, repo, start, filters...)
 	if len(problems) > 0 {
 		// Not a complete answer for start: remember only each valid skill
 		// at its own location, so a repeat call fetches again and reports
@@ -121,6 +131,12 @@ func (c *SkillCatalog) GetOrFetchByPath(ctx context.Context, key model.SourceKey
 			c.addSkill(skill)
 		}
 		return skills, problems
+	}
+	if len(filters) > 0 {
+		for _, skill := range skills {
+			c.addSkill(skill)
+		}
+		return skills, nil
 	}
 	c.addPath(repo.Key, start, skills)
 	return skills, nil
@@ -281,8 +297,10 @@ func (c *SkillCatalog) skillAt(key model.SourceKey, p string) *entity.Skill {
 // folder that is a skill's folder becomes one skill and is not searched
 // further, any other folder is searched into, a "*.skill.md" file outside
 // a skill's folder is a flat skill. A skill already loaded at its own
-// location is reused, not built again. Invalid candidates are returned as
-// issues; nothing is remembered (see addPath).
+// location is reused, not built again. With filters, a skill any filter
+// rejects is skipped: not validated, not descended into, not returned.
+// Invalid candidates are returned as issues; nothing is remembered (see
+// addPath).
 //
 // Примеры (в репозитории: "a/guide/SKILL.md", "a/guide/docs/x.md",
 // "b.skill.md", "x/notes.md"):
@@ -292,7 +310,7 @@ func (c *SkillCatalog) skillAt(key model.SourceKey, p string) *entity.Skill {
 //   - FetchByPath("b.skill.md")   -> [flat]
 //   - FetchByPath("a/guide/docs") -> [] -- ищет только вниз; скил, в папке
 //     которого лежит start, ищет FetchByPathUp
-func (c *SkillCatalog) FetchByPath(ctx context.Context, repo *entity.Repository, start string) ([]*entity.Skill, issues.SkillIssues) {
+func (c *SkillCatalog) FetchByPath(ctx context.Context, repo *entity.Repository, start string, filters ...entity.SkillFilter) ([]*entity.Skill, issues.SkillIssues) {
 	out := []*entity.Skill{}
 	var problems issues.SkillIssues
 	var scan func(string)
@@ -302,7 +320,9 @@ func (c *SkillCatalog) FetchByPath(ctx context.Context, repo *entity.Repository,
 			return
 		}
 		if skill := c.skillAt(repo.Key, p); skill != nil {
-			out = append(out, skill)
+			if acceptsAll(filters, skill) {
+				out = append(out, skill)
+			}
 			return
 		}
 		info, err := fs.Stat(repo.FS, p)
@@ -319,6 +339,9 @@ func (c *SkillCatalog) FetchByPath(ctx context.Context, repo *entity.Repository,
 					problems = append(problems, issues.SkillIssue{Code: issues.CodeInvalidName, Source: repo.Key.String(), File: p, Message: err.Error()})
 					return
 				}
+				if !acceptsAll(filters, skill) {
+					return
+				}
 				if err := c.validate(skill); err != nil {
 					problems = append(problems, *err)
 					return
@@ -333,6 +356,9 @@ func (c *SkillCatalog) FetchByPath(ctx context.Context, repo *entity.Repository,
 			return
 		}
 		if skill != nil {
+			if !acceptsAll(filters, skill) {
+				return
+			}
 			if err := c.validate(skill); err != nil {
 				problems = append(problems, *err)
 				return
@@ -412,6 +438,29 @@ func (c *SkillCatalog) FetchByPathUp(ctx context.Context, repo *entity.Repositor
 		}
 		dir = path.Dir(dir)
 	}
+}
+
+// acceptsAll reports whether every filter accepts skill; no filters accept
+// every skill.
+func acceptsAll(filters []entity.SkillFilter, skill *entity.Skill) bool {
+	for _, f := range filters {
+		if !f.Accept(skill) {
+			return false
+		}
+	}
+	return true
+}
+
+// acceptedSkills is acceptsAll over a list: the skills every filter
+// accepts, in the order they came.
+func acceptedSkills(filters []entity.SkillFilter, skills []*entity.Skill) []*entity.Skill {
+	out := []*entity.Skill{}
+	for _, skill := range skills {
+		if acceptsAll(filters, skill) {
+			out = append(out, skill)
+		}
+	}
+	return out
 }
 
 // validate checks a skill fetch* just built: its files can be listed

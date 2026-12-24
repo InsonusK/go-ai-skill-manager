@@ -11,10 +11,6 @@ Feature: Select the skills one source contributes
    | {"a.skill.md":"---\\nname: a\\n---\\n"} |  |  | a | |
    | {"skills/a.skill.md":"---\\nname: a\\n---\\n"} | skills |  | a | |
    | {"a.skill.md":"---\\nname: a\\ntags: [go]\\n---\\n"} |  | go | a | |
-  # Tags are not applied yet (see AGENTS.md): back when the tag filter is.
-  @todo
-  Examples:
-   | files | subpaths | tags | names | error |
    | {"a.skill.md":"---\\nname: a\\ntags: [go]\\n---\\n"} |  | cli |  | |
 
  Scenario: Every configured subpath is scanned and results are combined
@@ -103,7 +99,6 @@ Feature: Select the skills one source contributes
    [["missing-subpath","local:repo","missing"]]
    """
 
- @todo
  Scenario: An invalid tag expression is a bug in the caller: the config validator rejects it
   Given a source tree
    """
@@ -132,7 +127,6 @@ Feature: Select the skills one source contributes
    [["nested-skill","local:repo","b/SKILL.md"]]
    """
 
- @todo
  Scenario: A skill the tags reject is not loaded into the catalog, nor checked
   Given a source tree
    """

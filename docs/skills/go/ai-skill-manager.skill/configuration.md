@@ -30,7 +30,7 @@ A skill is one of:
 
 Its name is the `name` in its YAML frontmatter: lowercase letters, digits and single or double hyphens, e.g. `code-review`.
 
-`tags` in a source is not supported yet: validation reports `unsupported-tags`. Remove it.
+`tags` in a source filters which of its skills are selected: a skill whose frontmatter `tags` don't match the expression is neither loaded nor checked. The expression language (booleans `&`, `|`, `!`, parens, patterns `stack/*`, `stack/**`) is the Python CLI's one.
 
 ## `target` — where skills are written
 
